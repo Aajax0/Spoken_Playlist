@@ -14,8 +14,11 @@ Copy the `Spoken_Playlist` folder into `World of Warcraft/_forever_/Interface/Ad
 Clone the repo anywhere, then link it into the game:
 
 ```powershell
-.\tools\dev-install.ps1
+.\tools\dev-install.cmd
 ```
+
+(The `.cmd` runs `dev-install.ps1` for you. Windows blocks `.ps1` files by default, so calling
+the script directly only works if your PowerShell execution policy allows it.)
 
 This creates a junction `Interface/AddOns/Spoken_Playlist` that points at the repo, so the
 game reads the files you edit. Use `/reload` after a Lua change, and restart the client

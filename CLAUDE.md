@@ -38,7 +38,8 @@ Spoken_Playlist/
   tools/dev-install.ps1 links (junction) or copies the add-on into the game's AddOns folder
 ```
 
-**Dev install:** `.\tools\dev-install.ps1` junctions `<WoW>\_forever_\Interface\AddOns\Spoken_Playlist`
+**Dev install:** `.\tools\dev-install.cmd` (a launcher for `dev-install.ps1` that gets past the
+default PowerShell execution policy; same arguments) junctions `<WoW>\_forever_\Interface\AddOns\Spoken_Playlist`
 to this repo, so edits are live after `/reload`. `-Copy` mirrors the files instead, `-Remove` undoes
 either. The repo root is the add-on folder; non-add-on files (`tools/`, `tests/`, `CLAUDE.md`) are
 excluded from `-Copy` by the lists at the top of the script.
