@@ -63,3 +63,7 @@ The playlist is saved for your whole account in `WTF/Account/<name>/SavedVariabl
 ## Commands
 
 `/spl` show or hide · `/spl play` · `/spl last` · `/spl pause` · `/spl stop` · `/spl clear` · `/spl options` · `/spl reset` (moves the window back to its default position and size)
+
+## License
+
+[MIT](LICENSE)
