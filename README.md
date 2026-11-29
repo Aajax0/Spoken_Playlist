@@ -1,0 +1,65 @@
+# Spoken: Playlist
+
+An add-on for **Spoken** on WoW: Forever (it also runs on Classic Era and TBC Anniversary).
+Every line Spoken reads aloud (quest dialogue, gossip, zone lore, books) is added to a
+playlist, one by one, so you can hear any of them again.
+
+## Install
+
+Copy the `Spoken_Playlist` folder into `World of Warcraft/_forever_/Interface/AddOns/`
+(next to the `Spoken` folder), then restart the game. Spoken must be installed and enabled.
+
+## Development
+
+Clone the repo anywhere, then link it into the game:
+
+```powershell
+.\tools\dev-install.ps1
+```
+
+This creates a junction `Interface/AddOns/Spoken_Playlist` that points at the repo, so the
+game reads the files you edit. Use `/reload` after a Lua change, and restart the client
+after adding files or changing the TOC.
+
+- `-Copy` copies the add-on files instead of linking (use it if a game update removes the link).
+- `-Remove` takes the add-on out of the game again.
+- `-Flavor _classic_era_` picks another game version; `-WowPath` sets the install folder if
+  it isn't found automatically.
+
+## Use
+
+Open the window with **/spl**, from Spoken's minimap button (**Playlist**), or with a key
+binding (Key Bindings → AddOns → Spoken: Playlist).
+
+| Action | How |
+|---|---|
+| Play one line | Click its ▶ button, or double-click the row |
+| Play from a line to the end | Select it and press the list-play button at the top, or Shift-click the row |
+| Pause / resume | The pause button at the top, or the ▶ on the line that is playing |
+| Stop | The stop button at the top |
+| Reorder | Drag a row, or use the ˄ ˅ buttons that show when you hover over it |
+| Remove | The ✕ on hover, or right-click the row |
+| Read the whole line | Hover over the row |
+| Clear everything | **Clear** at the bottom |
+
+Replays go through Spoken's own queue, so they keep Spoken's subtitles, portrait and music
+ducking, and they never talk over a line Spoken is reading. A replayed line is not added to
+the list a second time.
+
+**About pause:** the game cannot pause a sound partway through, so pausing stops the line and
+resuming starts it again from the beginning. (If the voice pack stores the line as sentences,
+it resumes from the current sentence.) Spoken has the same limitation.
+
+## Settings (the gear icon)
+
+- **Lines to keep:** 10–1000, or **No limit**. When the list is full, the oldest lines are removed first.
+- **Add new lines at the top:** off by default, so new lines go to the bottom like a playlist.
+- **Keep one copy of a repeated line:** hearing a line again moves it to the newest place instead of adding a duplicate.
+- **Scroll to new lines.**
+- **Keep lines from:** choose which parts of Spoken (Quests, Gossip, Places, Books, Bosses…) are recorded.
+
+The playlist is saved for your whole account in `WTF/Account/<name>/SavedVariables/SpokenPlaylistDB.lua`.
+
+## Commands
+
+`/spl` show or hide · `/spl play` · `/spl last` · `/spl pause` · `/spl stop` · `/spl clear` · `/spl options` · `/spl reset` (moves the window back to its default position and size)

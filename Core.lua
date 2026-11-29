@@ -1,0 +1,535 @@
+-- Spoken: Playlist
+-- Every line Spoken reads is kept here, in order, so it can be heard again. Replays go back through
+-- Spoken's own queue as a source of their own, so they get Spoken's narrator, portrait, captions
+-- and music ducking, and never talk over a line Spoken is reading.
+
+local ADDON, ns = ...
+
+local PL = {}
+ns.PL = PL
+_G.SpokenPlaylist = PL
+
+PL.SOURCE_KEY = "playlist"
+PL.ACCENT = { 0.706, 0.549, 1.0 }
+PL.MEDIA = [[Interface\AddOns\]] .. ADDON .. [[\Media\]]
+
+local SOURCE_KEY = PL.SOURCE_KEY
+local DB_VERSION = 1
+local MAX_MIN, MAX_MAX = 10, 1000
+
+local DEFAULTS = {
+    maxLines = 100,
+    unlimited = false,
+    newestOnTop = false,
+    replaceRepeats = true,
+    followNew = true,
+    ignore = {},            -- [sourceKey] = true: lines from that part of Spoken are not kept
+}
+
+PL.MAX_MIN, PL.MAX_MAX = MAX_MIN, MAX_MAX
+
+local function Say(msg, ...)
+    if select("#", ...) > 0 then msg = msg:format(...) end
+    print("|cffb48cffSpoken|r |cffe6dcffPlaylist:|r " .. msg)
+end
+PL.Say = Say
+
+--------------------------------------------------------------------------------
+-- Saved data
+--------------------------------------------------------------------------------
+
+-- Plain data only, so a clip's tables can be saved: no functions, no frames, nothing deep.
+local function Copy(value, depth)
+    local kind = type(value)
+    if kind == "string" or kind == "number" or kind == "boolean" then return value end
+    if kind ~= "table" or (depth or 0) > 4 then return nil end
+    local out = {}
+    for k, v in pairs(value) do
+        local kk = type(k)
+        if kk == "string" or kk == "number" then
+            local copied = Copy(v, (depth or 0) + 1)
+            if copied ~= nil then out[k] = copied end
+        end
+    end
+    return out
+end
+PL.Copy = Copy
+
+function PL:InitDB()
+    local db = _G.SpokenPlaylistDB
+    if type(db) ~= "table" then db = {} end
+    if type(db.entries) ~= "table" then db.entries = {} end
+    if type(db.settings) ~= "table" then db.settings = {} end
+    for k, v in pairs(DEFAULTS) do
+        if db.settings[k] == nil then db.settings[k] = Copy(v) end
+    end
+    if type(db.settings.ignore) ~= "table" then db.settings.ignore = {} end
+    db.nextId = tonumber(db.nextId) or 1
+    -- Drop anything a broken save left that cannot be played.
+    for i = #db.entries, 1, -1 do
+        local e = db.entries[i]
+        if type(e) ~= "table" or type(e.path) ~= "string" or type(e.id) ~= "number" then
+            table.remove(db.entries, i)
+        elseif e.id >= db.nextId then
+            db.nextId = e.id + 1
+        end
+    end
+    db.version = DB_VERSION
+    _G.SpokenPlaylistDB = db
+    self.db = db
+    self.settings = db.settings
+    self.entries = db.entries
+end
+
+function PL:Count() return #self.entries end
+
+function PL:Limit()
+    if self.settings.unlimited then return nil end
+    local n = tonumber(self.settings.maxLines) or DEFAULTS.maxLines
+    return math.max(MAX_MIN, math.min(MAX_MAX, math.floor(n)))
+end
+
+function PL:IndexOf(id)
+    for i, e in ipairs(self.entries) do
+        if e.id == id then return i end
+    end
+end
+
+function PL:Get(id)
+    local i = self:IndexOf(id)
+    return i and self.entries[i], i
+end
+
+--------------------------------------------------------------------------------
+-- Change notifications, for the window
+--------------------------------------------------------------------------------
+
+local listeners = {}
+function PL:OnChange(fn) listeners[#listeners + 1] = fn end
+function PL:Changed(what, arg)
+    for _, fn in ipairs(listeners) do
+        local ok, err = pcall(fn, what, arg)
+        if not ok then geterrorhandler()(err) end
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Recording
+--------------------------------------------------------------------------------
+
+-- A line Spoken resumes or replays (its Replay, Previous, a pause) starts again as the same clip
+-- table: it is kept once. Weak, so finished clips are not held on to.
+local recorded = setmetatable({}, { __mode = "k" })
+-- Spoken's clip -> the entry kept for it, so the window can mark a live line as playing.
+local liveEntry = setmetatable({}, { __mode = "k" })
+
+local function IsOurs(clip)
+    return clip.playlistId ~= nil or (type(clip.source) == "table" and clip.source.key == SOURCE_KEY)
+end
+
+function PL:Record(clip)
+    if type(clip) ~= "table" or IsOurs(clip) or recorded[clip] then return end
+    recorded[clip] = true
+
+    -- A line of words alone has no recording to play back.
+    if clip.textOnly or type(clip.path) ~= "string" or clip.path == "" then return end
+    local length = tonumber(clip.length)
+    if not length or length <= 0 then return end
+
+    local source = type(clip.source) == "table" and clip.source or {}
+    if source.key and self.settings.ignore[source.key] then return end
+
+    local present = type(clip.present) == "table" and clip.present or {}
+    local entry = {
+        id = self.db.nextId,
+        key = type(clip.key) == "string" and clip.key or nil,
+        source = source.key,
+        sourceTitle = type(source.title) == "string" and source.title or nil,
+        path = clip.path,
+        pieces = Copy(clip.pieces),
+        length = length,
+        header = type(present.header) == "string" and present.header ~= "" and present.header or nil,
+        label = type(present.label) == "string" and present.label ~= "" and present.label or nil,
+        transcript = type(present.transcript) == "string" and present.transcript
+            or (type(clip.text) == "string" and clip.text) or nil,
+        timings = Copy(present.timings),
+        bullet = type(present.bullet) == "string" and present.bullet or nil,
+        tint = Copy(present.tint),
+        font = type(present.font) == "string" and present.font or nil,
+        portrait = Copy(present.portrait),
+        addedAt = time(),
+    }
+    self.db.nextId = self.db.nextId + 1
+
+    -- The same line heard again: keep one copy, the newest, in the newest place.
+    if self.settings.replaceRepeats and entry.key then
+        for i = #self.entries, 1, -1 do
+            local e = self.entries[i]
+            if e.key == entry.key and e.source == entry.source and e.path == entry.path then
+                table.remove(self.entries, i)
+            end
+        end
+    end
+
+    if self.settings.newestOnTop then
+        table.insert(self.entries, 1, entry)
+    else
+        table.insert(self.entries, entry)
+    end
+    liveEntry[clip] = entry.id
+    self:Trim()
+    self:Changed("added", entry)
+end
+
+-- Over the limit, the oldest lines go first, wherever they were moved to.
+function PL:Trim()
+    local limit = self:Limit()
+    if not limit then return false end
+    local trimmed = false
+    while #self.entries > limit do
+        local oldest, oldestIndex
+        for i, e in ipairs(self.entries) do
+            if not oldest or e.id < oldest.id then oldest, oldestIndex = e, i end
+        end
+        table.remove(self.entries, oldestIndex)
+        trimmed = true
+    end
+    return trimmed
+end
+
+function PL:Remove(id)
+    local entry, index = self:Get(id)
+    if not entry then return end
+    if self:NowPlayingId() == id and self:IsReplaying() then self:Stop() end
+    table.remove(self.entries, index)
+    if self.selected == id then self.selected = nil end
+    self:Changed("removed", entry)
+end
+
+--- Moves the line at `from` so it lands before what is now at `to` (1..count+1).
+function PL:Move(from, to)
+    local n = #self.entries
+    if not from or from < 1 or from > n then return end
+    to = math.max(1, math.min(n + 1, to))
+    if to == from or to == from + 1 then return end
+    local entry = table.remove(self.entries, from)
+    if to > from then to = to - 1 end
+    table.insert(self.entries, to, entry)
+    self:Changed("moved", entry)
+end
+
+function PL:MoveBy(id, delta)
+    local index = self:IndexOf(id)
+    if not index then return end
+    local target = index + delta
+    if target < 1 or target > #self.entries then return end
+    self:Move(index, delta > 0 and target + 1 or target)
+end
+
+function PL:Clear()
+    if self:IsReplaying() then self:Stop() end
+    wipe(self.entries)
+    self.selected = nil
+    self:Changed("cleared")
+end
+
+function PL:SetSetting(key, value)
+    self.settings[key] = value
+    if key == "maxLines" or key == "unlimited" then
+        if self:Trim() then self:Changed("trimmed") end
+    end
+    self:Changed("settings", key)
+end
+
+--------------------------------------------------------------------------------
+-- Playback
+--------------------------------------------------------------------------------
+
+-- The clip Spoken's queue plays for an entry: the recording and how Spoken showed it.
+function PL:MakeClip(entry)
+    return {
+        key = "playlist:" .. entry.id,
+        playlistId = entry.id,
+        path = entry.path,
+        pieces = Copy(entry.pieces),
+        length = entry.length,
+        priority = "normal",
+        present = {
+            header = entry.header,
+            label = entry.label,
+            transcript = entry.transcript,
+            timings = Copy(entry.timings),
+            bullet = entry.bullet,
+            tint = Copy(entry.tint),
+            font = entry.font,
+            portrait = Copy(entry.portrait),
+        },
+    }
+end
+
+local function Refused(why)
+    if why and why ~= "duplicate" then Say("Spoken would not play that line (%s).", tostring(why)) end
+end
+
+function PL:Play(id)
+    local entry = self:Get(id)
+    if not entry then return end
+    self.selected = id
+    if not self.source then return self.Fallback:Play(entry) end
+    -- A line of ours waiting to resume is taken away, so the click plays what was clicked.
+    self.source:StopAll()
+    local ok, why = self.source:PlayNow(self:MakeClip(entry))
+    if not ok then Refused(why) end
+    self:Changed("playback")
+end
+
+--- Plays the list in order from `id` (the selected line, or the first) to the end.
+function PL:PlayFrom(id)
+    local start = (id and self:IndexOf(id)) or 1
+    local first = self.entries[start]
+    if not first then return end
+    if not self.source then return self.Fallback:PlayFrom(start) end
+    self.source:StopAll()
+    local ok, why = self.source:PlayNow(self:MakeClip(first))
+    if not ok then return Refused(why) end
+    for i = start + 1, #self.entries do
+        self.source:Enqueue(self:MakeClip(self.entries[i]), true)
+    end
+    self:Changed("playback")
+end
+
+function PL:Stop()
+    if self.source then
+        local wasPaused = Spoken:IsPaused()
+        local head = Spoken:GetNowPlaying()
+        self.source:StopAll()
+        -- A pause of our own line is ours to lift; Spoken's other lines go on.
+        if wasPaused and head and head.playlistId and Spoken:IsPaused() then Spoken:Resume() end
+    else
+        self.Fallback:Stop()
+    end
+    self:Changed("playback")
+end
+
+--- Pause or resume whatever Spoken is reading. The game cannot seek, so a resumed line starts
+--- again from its beginning (or its sentence, where the pack keeps sentences).
+function PL:TogglePause()
+    if not self.source then return self.Fallback:Stop() end
+    if Spoken:IsPaused() then Spoken:Resume() elseif Spoken:GetNowPlaying() then Spoken:Pause() end
+    self:Changed("playback")
+end
+
+function PL:CanPause()
+    if not self.source then return false end
+    return Spoken:GetNowPlaying() ~= nil
+end
+
+function PL:IsPaused()
+    return self.source ~= nil and Spoken:IsPaused() and Spoken:GetNowPlaying() ~= nil
+end
+
+--- The entry being heard: a replay of ours, or a line Spoken is reading live that was just kept.
+function PL:NowPlayingId()
+    if not self.source then return self.Fallback.playingId end
+    local clip = Spoken:GetNowPlaying()
+    if not clip then return nil end
+    return clip.playlistId or liveEntry[clip]
+end
+
+function PL:IsReplaying()
+    if not self.source then return self.Fallback.playingId ~= nil end
+    local clip = Spoken:GetNowPlaying()
+    if clip and clip.playlistId then return true end
+    for _, queued in ipairs(Spoken.GetQueue and Spoken:GetQueue() or {}) do
+        if queued.playlistId then return true end
+    end
+    return false
+end
+
+function PL:NowPlayingClip()
+    if not self.source then
+        local e = self.Fallback.playingId and self:Get(self.Fallback.playingId)
+        return e and self:MakeClip(e)
+    end
+    return Spoken:GetNowPlaying()
+end
+
+--------------------------------------------------------------------------------
+-- Fallback: a Spoken too old to take a source. Plays the files directly, one at a time.
+--------------------------------------------------------------------------------
+
+local Fallback = { queue = {} }
+PL.Fallback = Fallback
+
+function Fallback:StopSound()
+    if self.timer then self.timer:Cancel(); self.timer = nil end
+    if self.handle then StopSound(self.handle, 300); self.handle = nil end
+end
+
+function Fallback:Stop()
+    self:StopSound()
+    wipe(self.queue)
+    self.playingId = nil
+    PL:Changed("playback")
+end
+
+local function PieceList(pieces)
+    if type(pieces) == "string" then
+        local list = {}
+        for n in pieces:gmatch("%S+") do list[#list + 1] = tonumber(n) end
+        pieces = list
+    end
+    if type(pieces) == "table" and #pieces >= 2 then return pieces end
+end
+
+function Fallback:PlayEntry(entry)
+    self:StopSound()
+    self.playingId = entry.id
+    local pieces = PieceList(entry.pieces)
+    local function Done()
+        self.timer, self.handle = nil, nil
+        local nextEntry = table.remove(self.queue, 1)
+        if nextEntry then
+            C_Timer.After(0.5, function() if self.playingId == entry.id then self:PlayEntry(nextEntry) end end)
+        else
+            self.playingId = nil
+        end
+        PL:Changed("playback")
+    end
+    if pieces then
+        local base, ext = entry.path:match("^(.*)%.(%w+)$")
+        local function Piece(i)
+            if i > #pieces then return Done() end
+            local ok, handle = PlaySoundFile(("%s\\%02d.%s"):format(base or entry.path, i, ext or "ogg"), "Dialog")
+            if not ok then return Done() end
+            self.handle = handle
+            self.timer = C_Timer.NewTimer(pieces[i], function() Piece(i + 1) end)
+        end
+        Piece(1)
+    else
+        local ok, handle = PlaySoundFile(entry.path, "Dialog")
+        if not ok then Say("The game could not play that file."); return Done() end
+        self.handle = handle
+        self.timer = C_Timer.NewTimer(entry.length or 5, Done)
+    end
+    PL:Changed("playback")
+end
+
+function Fallback:Play(entry)
+    wipe(self.queue)
+    self:PlayEntry(entry)
+end
+
+function Fallback:PlayFrom(start)
+    wipe(self.queue)
+    for i = start + 1, #PL.entries do self.queue[#self.queue + 1] = PL.entries[i] end
+    self:PlayEntry(PL.entries[start])
+end
+
+--------------------------------------------------------------------------------
+-- Joining Spoken
+--------------------------------------------------------------------------------
+
+function PL:Connect()
+    if not (_G.Spoken and Spoken.IsCompatible and Spoken:IsCompatible(1) and Spoken.RegisterCallback) then
+        Say("needs Spoken (3.x or later) to be installed and enabled.")
+        return
+    end
+
+    if Spoken.RegisterSource then
+        local existing = Spoken.GetSource and Spoken:GetSource(SOURCE_KEY)
+        if existing then
+            self.source = existing
+        else
+            local ok, source = pcall(Spoken.RegisterSource, Spoken, SOURCE_KEY, {
+                title = "Playlist",
+                addon = ADDON,
+                icon = self.MEDIA .. "Logo",
+                about = "Replays the lines you have heard, from the Playlist window (/spl).",
+                order = 90,
+                queueLimit = nil,
+            })
+            if ok then self.source = source end
+        end
+    end
+
+    Spoken:RegisterCallback("CLIP_STARTED", function(clip) PL:Record(clip) ; PL:Changed("playback") end)
+    Spoken:RegisterCallback("CLIP_STOPPED", function() PL:Changed("playback") end)
+    Spoken:RegisterCallback("AUDIO_CHANGED", function() PL:Changed("playback") end)
+    Spoken:RegisterCallback("QUEUE_EMPTY", function() PL:Changed("playback") end)
+
+    if Spoken.Minimap and Spoken.Minimap.AddEntry and self.source then
+        pcall(Spoken.Minimap.AddEntry, Spoken.Minimap, SOURCE_KEY, {
+            id = "window", text = "Playlist", order = 1,
+            onClick = function() PL:Toggle() end,
+        })
+    end
+end
+
+--- The parts of Spoken that read lines, for the window's "Keep lines from" settings.
+function PL:SpokenParts()
+    local parts = {}
+    if _G.Spoken and Spoken.IterateSources then
+        for key, source in Spoken:IterateSources() do
+            if key ~= SOURCE_KEY then
+                parts[#parts + 1] = { key = key, title = (type(source.title) == "string" and source.title) or key }
+            end
+        end
+    end
+    return parts
+end
+
+--------------------------------------------------------------------------------
+-- Window hooks (UI.lua fills these in), slash command and key bindings
+--------------------------------------------------------------------------------
+
+function PL:Toggle() if ns.UI then ns.UI:Toggle() end end
+function PL:Show() if ns.UI then ns.UI:Show() end end
+
+_G.BINDING_HEADER_SPOKENPLAYLIST = "Spoken: Playlist"
+_G.BINDING_NAME_SPOKENPLAYLIST_TOGGLE = "Show/hide the playlist"
+_G.BINDING_NAME_SPOKENPLAYLIST_PAUSE = "Pause/resume"
+_G.BINDING_NAME_SPOKENPLAYLIST_LAST = "Replay the last line"
+
+function PL:ReplayLast()
+    local newest
+    for _, e in ipairs(self.entries) do
+        if not newest or e.id > newest.id then newest = e end
+    end
+    if newest then self:Play(newest.id) end
+end
+
+SLASH_SPOKENPLAYLIST1 = "/spl"
+SLASH_SPOKENPLAYLIST2 = "/spokenplaylist"
+SlashCmdList.SPOKENPLAYLIST = function(msg)
+    local cmd = (msg or ""):lower():match("^%s*(%S*)")
+    if cmd == "" or cmd == "show" or cmd == "toggle" then
+        PL:Toggle()
+    elseif cmd == "play" then
+        PL:PlayFrom(PL.selected)
+    elseif cmd == "last" then
+        PL:ReplayLast()
+    elseif cmd == "pause" then
+        PL:TogglePause()
+    elseif cmd == "stop" then
+        PL:Stop()
+    elseif cmd == "clear" then
+        PL:Clear(); Say("cleared.")
+    elseif cmd == "options" or cmd == "settings" then
+        PL:Show(); if ns.UI then ns.UI:ShowSettings(true) end
+    elseif cmd == "reset" then
+        if ns.UI then ns.UI:ResetPosition() end
+    else
+        Say("/spl — show or hide · /spl play · last · pause · stop · clear · options · reset")
+    end
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:SetScript("OnEvent", function(self, event, name)
+    if name ~= ADDON then return end
+    self:UnregisterEvent("ADDON_LOADED")
+    PL:InitDB()
+    PL:Connect()
+    if ns.UI then ns.UI:Init() end
+end)

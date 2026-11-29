@@ -1,0 +1,179 @@
+# Spoken: Playlist — agent intro
+
+## What this is
+
+A World of Warcraft add-on, **Spoken: Playlist** (folder `Spoken_Playlist`), that extends the
+**Spoken** add-on. Spoken plays pre-recorded AI voice-over for quest dialogue, NPC gossip, zone
+lore and books. Spoken: Playlist keeps every line Spoken plays in a list the player can replay,
+reorder, trim and remove from.
+
+- **Target game:** WoW: Forever, Interface `16001`. Classic Era `11509` and TBC Anniversary `20506`
+  are also listed in the TOC because Spoken supports them, but Forever is the one that matters.
+- **Owner:** Aajax (the user), who plays WoW: Forever with Spoken installed.
+- **Status:** v1.0.0 is written and passes a headless mock test (40 checks). **It has not been run in
+  the real game yet.** The first job is likely fixing whatever happens on the first real load.
+
+Forever runs on the modern WoW client/UI API (closer to retail than to Classic Era), with
+retail-style add-on restrictions. Prefer modern APIs, and guard anything that may be missing.
+
+## Product requirements (from the user)
+
+1. Automatically record every line Spoken plays, adding it to a playlist one by one.
+2. Click any line to replay it.
+3. Configurable number of lines to keep, with an option for no limit.
+4. Remove lines, reorder lines, play, pause.
+5. "Simplistic but nice" design.
+
+## Files
+
+```
+Spoken_Playlist/
+  Spoken_Playlist.toc   ## Interface: 16001, 11509, 20506; Dependencies: Spoken; SavedVariables: SpokenPlaylistDB
+  Core.lua              data, recording, trimming, reordering, playback, Spoken integration, slash command
+  UI.lua                the window: title bar, now-playing strip, virtualized list, settings, footer
+  Bindings.xml          key bindings: toggle window, pause/resume, replay last line
+  Media/Icons.tga       512x128 icon atlas, 8x2 cells of 64px, white on transparent (tinted in code)
+  Media/Logo.tga        64x64 add-on icon
+  README.md             user-facing docs
+  tools/dev-install.ps1 links (junction) or copies the add-on into the game's AddOns folder
+```
+
+**Dev install:** `.\tools\dev-install.ps1` junctions `<WoW>\_forever_\Interface\AddOns\Spoken_Playlist`
+to this repo, so edits are live after `/reload`. `-Copy` mirrors the files instead, `-Remove` undoes
+either. The repo root is the add-on folder; non-add-on files (`tools/`, `tests/`, `CLAUDE.md`) are
+excluded from `-Copy` by the lists at the top of the script.
+
+**Icon atlas order** (index = row * 8 + column), from `ICONS` in UI.lua: `play 0, pause 1, stop 2,
+close 3, gear 4, up 5, down 6, grip 7, wave 8, resize 9, trash 10, playall 11`. The TGAs are 32-bit
+uncompressed with a bottom-left origin (descriptor `0x08`). They were generated with a PIL script.
+If you add icons, keep the atlas size a power of two and the same TGA format.
+
+## How Spoken works (what matters here)
+
+Source code: https://github.com/rusty-key/spoken-wow (MIT). The player add-on is `addons/Spoken`. The
+API reference is `docs/spoken/API.md`, and the code is `addons/Spoken/API.lua`. **Clone it and read
+it before changing any integration code.**
+
+- Spoken has one global, `Spoken`, and one queue for every line. Lines are **clips**.
+- **Public API:** stable and covered by a contract test. This includes `IsCompatible(1)`,
+  `RegisterCallback(event, fn)`, `GetNowPlaying()`, `IsPaused()`, `Pause()`, `Resume()`,
+  `StopAll()`, `GetCaption()` (has `.progress` 0..1), `CreatePortrait(parent, size)` (returns an
+  object with `:SetClip(clip)`), and the events `CLIP_STARTED(clip)`, `CLIP_STOPPED(clip, finished)`,
+  `AUDIO_CHANGED`, `QUEUE_EMPTY`.
+- **Public clip fields:** `key`, `source.key`, `source.title`, `length`, `textOnly`,
+  `present.header` (NPC name / place / book title), `present.label` (quest title / subzone / page),
+  `present.transcript`, `present.portrait.creatureID`.
+- **Module tier, which we also use and which may change in any Spoken release:**
+  - `Spoken:RegisterSource(key, info)` returns a source object with `PlayNow(clip)`,
+    `Enqueue(clip, asked)`, `StopAll()` and `Remove(clip)`.
+  - `Spoken:GetSource(key)`, `Spoken:IterateSources()` and `Spoken:GetQueue()`.
+  - `Spoken.Minimap:AddEntry(sourceKey, {id, text, order, onClick})`.
+  - Clip fields `path`, `pieces`, `present.timings/bullet/tint/font/portrait`.
+- **Pause does not resume mid-line.** The client cannot seek, so Spoken's Pause stops the line and
+  Resume replays it from the start. If the pack stores the line as sentence "pieces", it resumes from
+  the current sentence. This is a game limitation, not a bug.
+- **Pieces:** a line can be a folder of `01.ogg, 02.ogg…`, with lengths in `clip.pieces`, played back
+  to back. Spoken derives the piece paths from `clip.path`.
+- **No end-of-sound event:** Spoken times the end of a line from `clip.length`, so a clip must carry
+  its `length`.
+- **Spoken's sources:** `quests`, `gossip`, `chatter` (Spoken Quests), `places`, `readables`,
+  `bosses`.
+- **Duplicate keys:** `SoundQueue:Add` refuses a clip whose `key` is already queued, and `PlayNow`
+  handles a re-click.
+
+## Design decisions (keep these unless the user says otherwise)
+
+1. **Recording** hooks `CLIP_STARTED`.
+   - A weak-keyed set skips a clip table it has already seen. Spoken's Replay, Previous and resume
+     restart the same table.
+   - Text-only clips and clips with no `path` or `length` are skipped.
+   - Our own replays are skipped: they have `clip.playlistId`, or `source.key == "playlist"`.
+2. **Replays go through Spoken's queue** as our own registered source, `"playlist"`.
+   - We do not call `PlaySoundFile` directly. Going through the queue keeps Spoken's narrator,
+     captions, portrait and music ducking, and replays never talk over a live line.
+   - A registered source also shows up as a "Playlist" card on Spoken's settings page, and lets us
+     add the minimap entry.
+   - A fallback (`PL.Fallback`) plays files directly with `PlaySoundFile` on the `"Dialog"` channel,
+     only if `RegisterSource` is missing.
+3. **Saved entries** are a plain-data copy of the clip.
+   - `Copy()` drops functions and limits depth. Clip `actions` hold functions and are not saved.
+   - On replay, `PL:MakeClip(entry)` rebuilds a fresh clip with key `"playlist:<id>"`.
+4. **Storage** is account-wide in `SpokenPlaylistDB`: `{ version, entries[], nextId, settings, window }`.
+   - Entry ids only increase, so "oldest" means the smallest id, regardless of how the list was
+     reordered.
+   - Trimming removes the oldest first.
+5. **Settings** (`PL.settings`): `maxLines` (10–1000, default 100), `unlimited`, `newestOnTop`
+   (default false: new lines go to the bottom), `replaceRepeats` (default true: same key + source +
+   path keeps only the newest copy), `followNew`, and `ignore[sourceKey]`.
+6. **Window layout and behavior:**
+   - Dark flat panel with a 1px border and Spoken's purple accent `#b48cff` (`PL.ACCENT`).
+   - The list is virtualized: a fixed pool of 44px rows, a mouse-wheel offset, and a thin custom
+     slider. It has to stay fast with an unlimited list.
+   - Drag to reorder is done by hand: `OnDragStart`, then an `OnUpdate` on the list that tracks the
+     cursor, scrolls near the edges, and shows a drop line and a ghost row. The drop happens on mouse
+     release.
+   - Settings use a plain `ScrollFrame`, with a custom checkbox and slider (no Blizzard templates, for
+     portability).
+7. **Row interactions:**
+   - ▶ button: plays the line, or pauses/resumes if it is the line playing.
+   - Click: select. Double-click: play. Shift-click: play from here. Right-click: remove.
+   - Hover: shows up/down/remove buttons and a full-text tooltip.
+   - The line playing is highlighted, including a live Spoken line that has just been recorded
+     (`liveEntry` map).
+8. **Commands:** `/spl` (`show`, `play`, `last`, `pause`, `stop`, `clear`, `options`, `reset`),
+   key bindings, and the Spoken minimap menu entry.
+
+## Code layout notes
+
+- `ns.PL` (also `_G.SpokenPlaylist`) is the data/playback layer. `ns.UI` is the window.
+- UI updates go through `PL:Changed(what, arg)` → `UI:OnChange`. `what` is one of `added`, `removed`,
+  `moved`, `cleared`, `trimmed`, `settings`, `playback`. `playback` only repaints the visible rows and
+  the now-playing strip.
+- Initialization happens in `ADDON_LOADED` for our own add-on: `InitDB` → `Connect` (Spoken
+  callbacks, source, minimap entry) → `UI:Init`.
+
+## Testing
+
+- **Syntax:** WoW uses Lua 5.1. `pip install --break-system-packages lupa`, then
+  `from lupa import lua51` to `loadstring` each file.
+- **Headless test:** the earlier session used a mock harness. It stubs `CreateFrame` with generic frame
+  objects, plus `GameTooltip`, `C_Timer`, `GetCursorPosition`, `IsMouseButtonDown` and so on. It mocks
+  `Spoken` with callbacks, `RegisterSource` sources that record `PlayNow`/`Enqueue`, and a queue table.
+  It covers recording, dedupe, ignore, trim/unlimited, newest-on-top, move/moveBy, remove, Play,
+  PlayFrom, pause, stop, live highlight, rendering, settings widgets, drag-drop, slash commands and the
+  fallback. Rebuild something like it in `tests/` if it isn't in the repo.
+- **In-game** (the real test):
+  - Install to `World of Warcraft/_forever_/Interface/AddOns/Spoken_Playlist`.
+  - Fully restart the client; `/reload` doesn't pick up new add-ons or TOC changes.
+  - Turn on Lua errors with `/console scriptErrors 1`, or use BugSack.
+  - Run `/spoken diagnostics` to see whether `source playlist (Spoken_Playlist)` is registered.
+
+## Things to check first in the real client
+
+1. The window renders correctly: `SetColorTexture`, the custom sliders (`SetThumbTexture` with
+   WHITE8X8), and the TGA icons (not flipped vertically, alpha correct).
+2. `SetResizeBounds` vs `SetMinResize` (guarded), and `SetClipsChildren` on the list.
+3. Drag-to-reorder: whether `OnClick` also fires after a drag, the cursor math with UI scale, and
+   auto-scroll.
+4. Replays show Spoken's subtitle/portrait, and a replay doesn't create a new entry.
+5. Lines made of sentence pieces (some packs) replay fully.
+6. Books: each page is its own clip, so it gets its own entry. The user may prefer one entry per book
+   (clip `group`).
+7. SavedVariables size with "No limit" plus long book transcripts.
+
+## Ideas the user may ask for next (not built)
+
+- Group book pages or quest parts into one entry.
+- Search/filter box, filter by part, export or share.
+- Pin/lock entries so trimming skips them.
+- Per-character lists.
+- A narrator-style integration via `Spoken:RegisterNarrator`.
+- Publish to CurseForge, which needs a `.pkgmeta` and a packager workflow.
+
+## Conventions
+
+- Lua 5.1, no globals except `SpokenPlaylist`, `SpokenPlaylistDB`, `SpokenPlaylistFrame`, the slash
+  and binding globals.
+- Guard every module-tier Spoken call; Spoken updates often (3.13.x as of Nov 2026).
+- Keep user-facing text short and plain. Keep the design minimal and use the accent color sparingly.
+- Bump `## Version` in the TOC and keep README.md in sync with any behavior change.

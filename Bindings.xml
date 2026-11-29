@@ -1,0 +1,11 @@
+<Bindings>
+    <Binding name="SPOKENPLAYLIST_TOGGLE" header="SPOKENPLAYLIST">
+        SpokenPlaylist:Toggle()
+    </Binding>
+    <Binding name="SPOKENPLAYLIST_PAUSE">
+        SpokenPlaylist:TogglePause()
+    </Binding>
+    <Binding name="SPOKENPLAYLIST_LAST">
+        SpokenPlaylist:ReplayLast()
+    </Binding>
+</Bindings>
