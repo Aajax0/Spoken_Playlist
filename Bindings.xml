@@ -1,11 +1,17 @@
 <Bindings>
-    <Binding name="SPOKENPLAYLIST_TOGGLE" header="SPOKENPLAYLIST">
+    <!--
+        Keys for the playlist, in a "Spoken: Playlist" category of the game's key bindings.
+        `category` names the global that holds the category's title (set in Core.lua); it is
+        what the modern client groups by, and what Spoken's own Bindings.xml uses. Each key can
+        also be set on the Playlist tab of Spoken's settings.
+    -->
+    <Binding name="SPOKENPLAYLIST_TOGGLE" category="BINDING_HEADER_SPOKENPLAYLIST">
         SpokenPlaylist:Toggle()
     </Binding>
-    <Binding name="SPOKENPLAYLIST_PAUSE">
+    <Binding name="SPOKENPLAYLIST_PAUSE" category="BINDING_HEADER_SPOKENPLAYLIST">
         SpokenPlaylist:TogglePause()
     </Binding>
-    <Binding name="SPOKENPLAYLIST_LAST">
+    <Binding name="SPOKENPLAYLIST_LAST" category="BINDING_HEADER_SPOKENPLAYLIST">
         SpokenPlaylist:ReplayLast()
     </Binding>
 </Bindings>

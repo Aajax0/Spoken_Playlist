@@ -689,6 +689,12 @@ _G.BINDING_HEADER_SPOKENPLAYLIST = "Spoken: Playlist"
 _G.BINDING_NAME_SPOKENPLAYLIST_TOGGLE = "Show/hide the playlist"
 _G.BINDING_NAME_SPOKENPLAYLIST_PAUSE = "Pause/resume"
 _G.BINDING_NAME_SPOKENPLAYLIST_LAST = "Replay the last line"
+-- The same three, for the settings page: the binding (Bindings.xml) and what to call it.
+PL.BINDINGS = {
+    { "SPOKENPLAYLIST_TOGGLE", _G.BINDING_NAME_SPOKENPLAYLIST_TOGGLE },
+    { "SPOKENPLAYLIST_PAUSE", _G.BINDING_NAME_SPOKENPLAYLIST_PAUSE },
+    { "SPOKENPLAYLIST_LAST", _G.BINDING_NAME_SPOKENPLAYLIST_LAST },
+}
 
 function PL:ReplayLast()
     local newest

@@ -40,7 +40,9 @@ Open the window any of these ways:
 - The **Playlist button on Spoken's player**: in the row of buttons under the subtitles (move the
   pointer over the subtitle to see them), or beside the line in Spoken's windows.
 - **Playlist** in the menu of Spoken's own minimap button.
-- A key binding (Key Bindings → AddOns → Spoken: Playlist).
+- A **key** of your choice: set it under **Keys** on the Playlist settings tab (click the field,
+  press the key; right-click clears it), or in the game's Key Bindings under Spoken: Playlist.
+  Pause/resume and "replay the last line" can have keys too.
 
 | Action | How |
 |---|---|

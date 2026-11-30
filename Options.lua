@@ -55,6 +55,45 @@ function Options:Build(Layout)
         "Adds a Playlist button to Spoken's player: in the row under the subtitles, or beside the line in Spoken's windows.",
         Get("spokenButton"), Set("spokenButton"))
 
+    -- Keys, set right here as Spoken's own page sets its keys (Spoken's UI/Options.lua): click the
+    -- field, press a key; right-click clears it. They are the same bindings the game lists under
+    -- Key Bindings -> Spoken: Playlist (Bindings.xml).
+    if type(layout.Key) == "function" and SetBinding and GetBindingKey then
+        layout:Section("Keys")
+        local function KeyText(key)
+            return (GetBindingText and GetBindingText(key)) or key
+        end
+        local function Bind(name, key)
+            if InCombatLockdown and InCombatLockdown() then
+                if UIErrorsFrame then UIErrorsFrame:AddMessage("Keys cannot be changed in combat.", 1, 0.1, 0.1) end
+                return
+            end
+            -- The action's old keys go, so it has the one it was given.
+            for _, previous in ipairs({ GetBindingKey(name) }) do SetBinding(previous, nil) end
+            if key then SetBinding(key, name) end
+            if SaveBindings then SaveBindings(GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
+            layout:Refresh()
+        end
+        for _, binding in ipairs(PL.BINDINGS) do
+            local name, label = binding[1], binding[2]
+            layout:Key(label, function()
+                local key = GetBindingKey(name)
+                if not key then return "off", "Not set" end
+                return "key", KeyText(key)
+            end, function(key)
+                -- A key the game or another add-on uses already is asked about, not taken.
+                local taken = key and GetBindingAction and GetBindingAction(key)
+                if taken and taken ~= "" and taken ~= name then
+                    Layout.Confirm(("%s is used for \"%s\". Use it for \"%s\" instead?"):format(
+                            KeyText(key), _G["BINDING_NAME_" .. taken] or taken, label),
+                        "Replace", words.CANCEL or CANCEL or "Cancel", function() Bind(name, key) end)
+                    return
+                end
+                Bind(name, key)
+            end, "Click, then press the key to use. Right-click to clear it.", { press = "Press a key..." })
+        end
+    end
+
     layout:Section("History")
     local keep = layout:Slider("Lines to keep", PL.MAX_MIN, PL.MAX_MAX, 10,
         function()

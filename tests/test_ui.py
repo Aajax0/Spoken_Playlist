@@ -334,6 +334,7 @@ local layoutObj = {
         local r = Row("dropdown", label, read, write); r.values, r.describe = values, describe; return r
     end,
     Button = function(_, label, width, onClick) local r = Row("button", label); r.click = onClick; return r end,
+    Key = function(_, label, read, set) local r = Row("key", label, read); r.set = set; return r end,
     Requires = function(_, row, applies) row.applies = applies end,
     Defaults = function(_, onClick) resetClick = onClick end,
     Refresh = function() end,
@@ -342,13 +343,30 @@ local layoutObj = {
 SpokenLayout = {
     Scroll = function() return { child = Obj("Frame"), SetContentHeight = function(_, h) contentHeight = h end } end,
     New = function() return layoutObj end,
-    Confirm = function(question, accept, cancel, fn) fn() end,
+    Confirm = function(question, accept, cancel, fn) CONFIRMS[#CONFIRMS + 1] = question; fn() end,
     Number = function(v) return tostring(v) end,
 }
 Spoken.AddSettingsPage = function(_, panel, name, order, layout, scroller)
     page = { panel = panel, name = name, order = order, Open = function() opened = opened + 1; return pageOpens end }
     return page
 end
+-- the game's key binding calls, as far as the page uses them
+CONFIRMS = {}
+local keys, savedSets, combat = { F5 = "TOGGLEMUSIC" }, 0, false
+function GetBindingKey(action)
+    local found = {}
+    for key, bound in pairs(keys) do if bound == action then found[#found + 1] = key end end
+    table.sort(found)
+    return unpack(found)
+end
+function GetBindingAction(key) return keys[key] or "" end
+function SetBinding(key, action) keys[key] = action; return true end
+function SaveBindings() savedSets = savedSets + 1 end
+function GetCurrentBindingSet() return 1 end
+function GetBindingText(key) return "<" .. key .. ">" end
+function InCombatLockdown() return combat end
+UIErrorsFrame = Obj("Frame")
+BINDING_NAME_TOGGLEMUSIC = "Toggle Music"
 Options.tried = nil
 PL.settings.theme = "spoken"; UI:Rebuild()
 check("page built on Spoken's settings " .. tostring(Options.error or ""), Options:Setup() == true and page ~= nil)
@@ -393,6 +411,26 @@ op.write(0.6)
 check("opacity on the Spoken page: 20% to 100%, applied at once", op.lo == 0.2 and op.hi == 1 and op.step == 0.05
     and op.read() == 0.6
     and math.abs((UI.backEdge or UI.backFill).colour[4] - UI.THEMES[UI.theme].bg[4] * 0.6) < 1e-9)
+local key = byLabel["Show/hide the playlist"]
+local state, text = key.read()
+check("keys: a row for each of the three bindings, unset to begin with",
+    key and byLabel["Pause/resume"] and byLabel["Replay the last line"] and state == "off" and text == "Not set")
+key.set("ALT-P")
+state, text = key.read()
+check("keys: pressing a key binds show/hide and saves it", keys["ALT-P"] == "SPOKENPLAYLIST_TOGGLE"
+    and state == "key" and text == "<ALT-P>" and savedSets == 1)
+key.set("CTRL-L")
+check("keys: a new key replaces the old one", keys["ALT-P"] == nil and keys["CTRL-L"] == "SPOKENPLAYLIST_TOGGLE")
+key.set("F5")
+check("keys: a key already in use is asked about first, naming what has it",
+    #CONFIRMS == 1 and CONFIRMS[1]:find("Toggle Music", 1, true) and keys.F5 == "SPOKENPLAYLIST_TOGGLE")
+combat = true
+key.set("F9")
+check("keys: not changed in combat", keys.F9 == nil and keys.F5 == "SPOKENPLAYLIST_TOGGLE")
+combat = false
+key.set(nil)
+check("keys: right-click clears it", GetBindingKey("SPOKENPLAYLIST_TOGGLE") == nil and key.read() == "off")
+CONFIRMS = {}
 local quests = byLabel["Quests"]
 quests.write(false)
 check("a part can be left out", PL.settings.ignore.quests == true and quests.read() == false)
