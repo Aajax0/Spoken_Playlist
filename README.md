@@ -24,6 +24,8 @@ This creates a junction `Interface/AddOns/Spoken_Playlist` that points at the re
 game reads the files you edit. Use `/reload` after a Lua change, and restart the client
 after adding files or changing the TOC.
 
+- Tests run outside the game on Lua 5.1 with stubbed game frames: `pip install lupa`, then
+  `python tests/test_core.py` and `python tests/test_ui.py`.
 - `-Copy` copies the add-on files instead of linking (use it if a game update removes the link).
 - `-Remove` takes the add-on out of the game again.
 - `-Flavor _classic_era_` picks another game version; `-WowPath` sets the install folder if
@@ -35,12 +37,10 @@ Open the window any of these ways:
 
 - **/spl** in chat.
 - The **Playlist minimap button** (left-click shows or hides the window, right-click opens settings).
-- The **Playlist button on Spoken's player**, beside the line being read.
+- The **Playlist button on Spoken's player**: in the row of buttons under the subtitles (move the
+  pointer over the subtitle to see them), or beside the line in Spoken's windows.
 - **Playlist** in the menu of Spoken's own minimap button.
 - A key binding (Key Bindings → AddOns → Spoken: Playlist).
-
-The button on Spoken's player shows in Spoken's window styles. The subtitle style has room for
-one corner button, which Spoken's Report button takes when it is on.
 
 | Action | How |
 |---|---|
@@ -63,12 +63,15 @@ it resumes from the current sentence.) Spoken has the same limitation.
 
 ## Settings (the gear icon)
 
+- **Look:** how the window is drawn. **Spoken** (dark, purple), **Blizzard** (the default UI's
+  gold and dialog border), **Slate** (neutral grey, to sit beside ElvUI or EllesmereUI) or
+  **Parchment** (light, like a quest page). It changes at once.
 - **Lines to keep:** 10–1000, or **No limit**. When the list is full, the oldest lines are removed first.
 - **Add new lines at the top:** off by default, so new lines go to the bottom like a playlist.
 - **Keep one copy of a repeated line:** hearing a line again moves it to the newest place instead of adding a duplicate.
 - **Scroll to new lines.**
 - **Minimap button:** show or hide the Playlist minimap button (also `/spl minimap`).
-- **Button on Spoken's player:** show or hide the Playlist button beside the line being read.
+- **Button on Spoken's player:** show or hide the Playlist button on Spoken's subtitles and windows.
 - **Keep lines from:** choose which parts of Spoken (Quests, Gossip, Places, Books, Bosses…) are recorded.
 
 The playlist is saved for your whole account in `WTF/Account/<name>/SavedVariables/SpokenPlaylistDB.lua`.

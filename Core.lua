@@ -25,6 +25,7 @@ local DEFAULTS = {
     followNew = true,
     minimapButton = true,   -- our own button on the minimap (Spoken's menu entry is always there)
     spokenButton = true,    -- a Playlist button beside the line in Spoken's own player
+    theme = "spoken",       -- the window's look: a key of UI.THEMES
     ignore = {},            -- [sourceKey] = true: lines from that part of Spoken are not kept
 }
 
@@ -243,6 +244,7 @@ function PL:SetSetting(key, value)
         if self:Trim() then self:Changed("trimmed") end
     end
     if key == "minimapButton" then self:UpdateMinimapButton() end
+    if key == "spokenButton" then self:RefreshSubtitleButton() end
     self:Changed("settings", key)
 end
 
@@ -464,6 +466,7 @@ function PL:Connect()
     Spoken:RegisterCallback("QUEUE_EMPTY", function() PL:Changed("playback") end)
     -- Before the line starts and before Spoken's player lays out its buttons for it.
     pcall(Spoken.RegisterCallback, Spoken, "CLIP_QUEUED", function(clip) PL:OfferButton(clip) end)
+    pcall(self.HookSubtitle, self)
 
     if Spoken.Minimap and Spoken.Minimap.AddEntry and self.source then
         pcall(Spoken.Minimap.AddEntry, Spoken.Minimap, SOURCE_KEY, {
@@ -486,9 +489,8 @@ local OPEN_ACTION = {
     id = "playlist",
     icon = PL.MEDIA .. "Button",
     label = "Playlist",
-    -- The subtitle style has room for one corner button and gives it to the first action
-    -- anchored there. Ours goes after Report, so it shows there only when Report does not.
-    anchor = "topright",
+    -- No `anchor`: the windows put it in their row of buttons. The subtitle style shows only one
+    -- action, the first anchored "topright" (Report), so it gets a button of its own below.
     visible = function() return PL.settings ~= nil and PL.settings.spokenButton ~= false end,
     tooltip = function(tooltip)
         tooltip:SetText("Playlist")
@@ -512,6 +514,71 @@ function PL:OfferButton(clip)
         end
         actions[#actions + 1] = OPEN_ACTION
     end
+end
+
+-- The subtitle style (Spoken's default) is not a window and does not draw a clip's actions: it
+-- has a fixed row of round buttons under the words -- move, previous, pause, stop, skip, stop
+-- all, Report -- laid out by Subtitle:LayOutControls. Spoken keeps its code in the global table
+-- SpokenEnv, so that one function is hooked (after it runs, never instead of it) and a button of
+-- Spoken's own make is added to the end of the row. This is Spoken's internals, the least stable
+-- thing this add-on touches: every step is checked, and on any surprise there is just no button.
+function PL:HookSubtitle()
+    if self.subtitleHooked then return end
+    local env = rawget(_G, "SpokenEnv")
+    local subtitle = type(env) == "table" and env.Subtitle
+    local actions = type(env) == "table" and env.Actions
+    if type(subtitle) ~= "table" or type(subtitle.LayOutControls) ~= "function"
+        or type(actions) ~= "table" or type(actions.RoundButton) ~= "function"
+        or type(hooksecurefunc) ~= "function" then
+        return
+    end
+    self.subtitleHooked = true
+    self.subtitle = subtitle
+    hooksecurefunc(subtitle, "LayOutControls", function(sub)
+        local ok, err = pcall(PL.PlaceSubtitleButton, PL, sub, actions)
+        if not ok then PL.subtitleError = err end
+    end)
+end
+
+function PL:PlaceSubtitleButton(sub, actions)
+    local controls = sub.controls
+    if type(controls) ~= "table" or not controls.GetWidth then return end
+    local button = self.subtitleButton
+    if not button or button:GetParent() ~= controls then
+        button = actions.RoundButton(controls)
+        if not button or not button.glyph then return end
+        button.glyph:SetTexture(OPEN_ACTION.icon)
+        button:SetScript("OnClick", function() PL:Toggle() end)
+        -- Hooked, not set: the round button's own hover (it brightens the glyph) stays.
+        button:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            OPEN_ACTION.tooltip(GameTooltip)
+            GameTooltip:Show()
+        end)
+        button:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        self.subtitleButton = button
+    end
+    -- Not on the sample the settings show while the subtitle is being placed: Spoken leaves the
+    -- playback buttons off it too.
+    if not OPEN_ACTION.visible() or sub.sample then
+        button:Hide()
+        return
+    end
+    -- The row has just been laid out left to right and sized to its buttons: ours goes after
+    -- the last, and the row grows by one. Fit then widens the subtitle to the row if it must.
+    local gap = tonumber(actions.ROUND_GAP) or 4
+    local width = controls:GetWidth() or 0
+    button:ClearAllPoints()
+    button:SetPoint("LEFT", controls, "LEFT", width + gap, 0)
+    button:Show()
+    controls:SetWidth(width + gap + button:GetWidth())
+    if type(sub.Fit) == "function" then sub:Fit() end
+end
+
+--- Lay Spoken's subtitle row out again, after the button's setting changes.
+function PL:RefreshSubtitleButton()
+    local sub = self.subtitle
+    if sub and sub.controls then pcall(sub.LayOutControls, sub) end
 end
 
 --------------------------------------------------------------------------------

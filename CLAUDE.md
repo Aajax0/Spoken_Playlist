@@ -10,9 +10,10 @@ reorder, trim and remove from.
 - **Target game:** WoW: Forever, Interface `16001`. Classic Era `11509` and TBC Anniversary `20506`
   are also listed in the TOC because Spoken supports them, but Forever is the one that matters.
 - **Owner:** Aajax (the user), who plays WoW: Forever with Spoken installed.
-- **Status:** v1.1.0 (adds the minimap button and the button in Spoken's player). v1.0.0 passed a
-  headless mock test (40 checks); the 1.1.0 additions passed their own mock checks. **It has not
-  been run in the real game yet.** The first job is likely fixing whatever happens on the first real load.
+- **Status:** v1.2.0. 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 added
+  the looks and the subtitle-row button. The user has loaded it in game (recording works, and the
+  1.1.0 button did not show because their Spoken uses the subtitle style). **The looks and the
+  subtitle button have only been checked by `tests/`, not seen in game.** The first job is likely fixing whatever happens on the first real load.
 
 Forever runs on the modern WoW client/UI API (closer to retail than to Classic Era), with
 retail-style add-on restrictions. Prefer modern APIs, and guard anything that may be missing.
@@ -133,10 +134,27 @@ it before changing any integration code.**
     adding a button to its player. Its player draws whatever is in `clip.present.actions`, and each
     part of Spoken shares one actions list between its clips. On the public `CLIP_QUEUED` event we
     append `PL.OPEN_ACTION` to that list once (or set a list on a clip that has none). The action's
-    `visible` reads the setting. It is anchored `topright` and placed after Report, so the subtitle
-    style (one corner slot, first `topright` action wins) shows it only when Report is off. This
-    edits tables owned by other add-ons, so keep it guarded and re-check `UI/Actions.lua` in Spoken
-    when it updates.
+    `visible` reads the setting. It has no `anchor`. This covers Spoken's window styles (minimal,
+    classic, dialogueui). It edits tables owned by other add-ons, so keep it guarded and re-check
+    `UI/Actions.lua` in Spoken when it updates.
+    - **The subtitle style is Spoken's default, and the user's.** It does not draw clip actions: it
+      has a fixed row of round buttons and shows a single action, the first anchored `topright`
+      (Report). So `PL:HookSubtitle` post-hooks `SpokenEnv.Subtitle.LayOutControls` (Spoken's code
+      lives in the global `SpokenEnv`) and `PL:PlaceSubtitleButton` appends a button made with
+      `SpokenEnv.Actions.RoundButton` to the end of the row, widens `Subtitle.controls` and calls
+      `Subtitle:Fit()`. This is Spoken's private internals, the most fragile integration here:
+      everything is type-checked and pcall'd, and an error lands in `PL.subtitleError`. The row
+      only shows while the pointer is over the subtitle.
+11. **Looks** (setting `theme`, `UI.THEMES` / `UI.THEME_ORDER` at the top of UI.lua): `spoken`
+    (default), `blizzard`, `slate`, `parchment`. A look is a table of colours plus `frame`
+    (`"dialog"` draws the default UI's dialog border on a backdrop frame that reaches 11px past the
+    window; otherwise a flat 1px border) and `light` (flips the white hover/separator washes to
+    black through `Ink()` and drops text shadows). `UI:UseTheme` copies the look into the shared
+    colour tables `A`, `TEXT`, `DIM`, `FAINT`, `STRONG`, `HI` in place. Frames are coloured when
+    built, so picking a look calls `UI:Rebuild`, which hides and abandons the old window and builds
+    a new `SpokenPlaylistFrame`. Do not hard-code a colour in UI.lua: use those tables, `Ink(alpha)`
+    or `Hex(colour)`. Tooltip text uses the fixed `TIP_*` colours because the game tooltip is
+    always dark.
 
 ## Naming, compared with Spoken's own add-ons
 
@@ -161,7 +179,11 @@ it before changing any integration code.**
 
 - **Syntax:** WoW uses Lua 5.1. `pip install --break-system-packages lupa`, then
   `from lupa import lua51` to `loadstring` each file.
-- **Headless test:** the earlier session used a mock harness. It stubs `CreateFrame` with generic frame
+- **Tests in the repo:** `python tests/test_core.py` (minimap button, the clip action, recording
+  stays plain data) and `python tests/test_ui.py` (builds the window with stub frames in every
+  look, hover/drag/settings paths, look switching, the subtitle-row button). Both exit 1 on a
+  failure. They do not cover what the original harness below did.
+- **Original headless test (not in the repo):** the first session used a mock harness. It stubs `CreateFrame` with generic frame
   objects, plus `GameTooltip`, `C_Timer`, `GetCursorPosition`, `IsMouseButtonDown` and so on. It mocks
   `Spoken` with callbacks, `RegisterSource` sources that record `PlayNow`/`Enqueue`, and a queue table.
   It covers recording, dedupe, ignore, trim/unlimited, newest-on-top, move/moveBy, remove, Play,

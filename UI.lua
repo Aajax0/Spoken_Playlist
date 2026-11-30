@@ -13,9 +13,78 @@ local TITLE_H, NOW_H, FOOT_H = 34, 62, 30
 local MIN_W, MIN_H = 300, 300
 local DEFAULT_W, DEFAULT_H = 360, 480
 
-local TEXT = { 0.93, 0.91, 0.97 }
-local DIM = { 0.62, 0.60, 0.68 }
-local FAINT = { 0.45, 0.43, 0.50 }
+-- The colours every part of the window draws with. UI:UseTheme copies the chosen look's values
+-- into these same tables, so code that holds on to one of them follows a change of look.
+local TEXT = { 0.93, 0.91, 0.97 }      -- main text
+local DIM = { 0.62, 0.60, 0.68 }       -- second lines, idle icons
+local FAINT = { 0.45, 0.43, 0.50 }     -- hints, lengths
+local STRONG = { 1, 1, 1 }             -- text under the pointer
+local HI = { 0.784, 0.678, 1.0 }       -- the title of the line playing
+-- Hover and separator washes are white over a dark window and black over a light one.
+local INK, INK_SCALE = 1, 1
+local function Ink(alpha) return INK, INK, INK, (alpha or 0) * INK_SCALE end
+
+-- The game's tooltip is always dark, whatever the window's look.
+local TIP_TEXT, TIP_DIM, TIP_FAINT = { 0.93, 0.91, 0.97 }, { 0.62, 0.60, 0.68 }, { 0.45, 0.43, 0.50 }
+
+--------------------------------------------------------------------------------
+-- Looks
+--------------------------------------------------------------------------------
+
+-- A look is colours plus how the window's edge is drawn: `frame = "dialog"` wears the default
+-- UI's dialog border, anything else a flat 1px line in `border`. `light` flips the washes above
+-- and drops the text shadow. To add a look, add a table here and its key to THEME_ORDER.
+local THEMES = {
+    spoken = {
+        name = "Spoken", about = "Dark and flat, with Spoken's purple.",
+        accent = { 0.706, 0.549, 1.0 }, hi = { 0.784, 0.678, 1.0 },
+        text = { 0.93, 0.91, 0.97 }, dim = { 0.62, 0.60, 0.68 }, faint = { 0.45, 0.43, 0.50 },
+        bg = { 0.067, 0.063, 0.086, 0.97 }, panel = { 0.098, 0.090, 0.128, 1 },
+        border = { 1, 1, 1, 0.09 },
+    },
+    blizzard = {
+        name = "Blizzard", about = "The default UI: gold on black, with the game's dialog border.",
+        accent = { 1.0, 0.82, 0.0 }, hi = { 1.0, 0.90, 0.45 },
+        text = { 1, 1, 1 }, dim = { 0.78, 0.76, 0.70 }, faint = { 0.55, 0.53, 0.48 },
+        bg = { 0.04, 0.04, 0.04, 0.92 }, panel = { 0.11, 0.10, 0.08, 1 },
+        border = { 1, 1, 1, 0.06 }, frame = "dialog",
+    },
+    slate = {
+        name = "Slate", about = "Neutral grey with a black edge, to sit beside ElvUI or EllesmereUI.",
+        accent = { 0.424, 0.722, 1.0 }, hi = { 0.62, 0.82, 1.0 },
+        text = { 0.90, 0.90, 0.90 }, dim = { 0.60, 0.60, 0.60 }, faint = { 0.42, 0.42, 0.42 },
+        bg = { 0.07, 0.07, 0.07, 0.96 }, panel = { 0.11, 0.11, 0.11, 1 },
+        border = { 0, 0, 0, 1 },
+    },
+    parchment = {
+        name = "Parchment", about = "Light, like a quest page: brown ink on paper.",
+        light = true,
+        accent = { 0.50, 0.16, 0.08 }, hi = { 0.62, 0.14, 0.06 },
+        text = { 0.20, 0.13, 0.07 }, dim = { 0.38, 0.29, 0.19 }, faint = { 0.52, 0.43, 0.31 },
+        bg = { 0.87, 0.80, 0.66, 0.98 }, panel = { 0.80, 0.72, 0.57, 1 },
+        border = { 0.30, 0.20, 0.10, 0.6 }, tip = { 1.0, 0.82, 0.0 },
+    },
+}
+local THEME_ORDER = { "spoken", "blizzard", "slate", "parchment" }
+UI.THEMES, UI.THEME_ORDER = THEMES, THEME_ORDER
+local T = THEMES.spoken
+
+local function Hex(c)
+    return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5),
+        math.floor(c[3] * 255 + 0.5))
+end
+
+--- Make `key` the look everything built from now on is drawn in. Returns the key used.
+function UI:UseTheme(key)
+    if not THEMES[key] then key = "spoken" end
+    T = THEMES[key]
+    local function Set(into, from) into[1], into[2], into[3] = from[1], from[2], from[3] end
+    Set(A, T.accent); Set(HI, T.hi); Set(TEXT, T.text); Set(DIM, T.dim); Set(FAINT, T.faint)
+    Set(STRONG, T.light and { 0, 0, 0 } or { 1, 1, 1 })
+    INK, INK_SCALE = T.light and 0 or 1, T.light and 1.8 or 1
+    self.theme = key
+    return key
+end
 
 local ICONS = { play = 0, pause = 1, stop = 2, close = 3, gear = 4, up = 5, down = 6, grip = 7,
     wave = 8, resize = 9, trash = 10, playall = 11 }
@@ -52,6 +121,8 @@ end
 local function Text(parent, font, color, justify)
     local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
     fs:SetTextColor(unpack(color or TEXT))
+    -- The fonts' black shadow smudges dark ink on a light page.
+    if T.light then fs:SetShadowColor(0, 0, 0, 0) end
     fs:SetJustifyH(justify or "LEFT")
     fs:SetWordWrap(false)
     return fs
@@ -62,7 +133,7 @@ local function Tooltip(owner, title, ...)
     GameTooltip:SetText(title, 1, 1, 1)
     for i = 1, select("#", ...) do
         local line = select(i, ...)
-        if line then GameTooltip:AddLine(line, DIM[1], DIM[2], DIM[3], true) end
+        if line then GameTooltip:AddLine(line, TIP_DIM[1], TIP_DIM[2], TIP_DIM[3], true) end
     end
     GameTooltip:Show()
 end
@@ -70,7 +141,7 @@ end
 local function IconButton(parent, icon, size, tip, onClick)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(size, size)
-    b.bg = Fill(b, "BACKGROUND", 1, 1, 1, 0)
+    b.bg = Fill(b, "BACKGROUND", Ink(0))
     b.bg:SetAllPoints()
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetPoint("CENTER")
@@ -84,10 +155,15 @@ local function IconButton(parent, icon, size, tip, onClick)
     function b:Paint()
         local over = self:IsEnabled() and self:IsMouseOver()
         local r, g, bl = unpack(self.tint)
-        if over then r, g, bl = math.min(1, r + 0.25), math.min(1, g + 0.25), math.min(1, bl + 0.25) end
+        if over then
+            -- Stronger under the pointer: lighter on a dark window, darker on a light one.
+            local step = T.light and -0.2 or 0.25
+            r, g, bl = math.max(0, math.min(1, r + step)), math.max(0, math.min(1, g + step)),
+                math.max(0, math.min(1, bl + step))
+        end
         self.icon:SetVertexColor(r, g, bl)
         self.icon:SetAlpha(self:IsEnabled() and 1 or 0.3)
-        self.bg:SetColorTexture(1, 1, 1, over and 0.08 or 0)
+        self.bg:SetColorTexture(Ink(over and 0.08 or 0))
     end
     b:SetScript("OnEnter", function(self)
         self:Paint()
@@ -109,7 +185,7 @@ end
 local function TextButton(parent, label, icon, onClick)
     local b = CreateFrame("Button", nil, parent)
     b:SetHeight(22)
-    b.bg = Fill(b, "BACKGROUND", 1, 1, 1, 0)
+    b.bg = Fill(b, "BACKGROUND", Ink(0))
     b.bg:SetAllPoints()
     local x = 8
     if icon then
@@ -125,12 +201,12 @@ local function TextButton(parent, label, icon, onClick)
     b.text:SetText(label)
     b:SetWidth(x + b.text:GetStringWidth() + 10)
     b:SetScript("OnEnter", function(self)
-        self.bg:SetColorTexture(1, 1, 1, 0.07)
+        self.bg:SetColorTexture(Ink(0.07))
         self.text:SetTextColor(unpack(TEXT))
         if self.icon then self.icon:SetVertexColor(unpack(TEXT)) end
     end)
     b:SetScript("OnLeave", function(self)
-        self.bg:SetColorTexture(1, 1, 1, 0)
+        self.bg:SetColorTexture(Ink(0))
         self.text:SetTextColor(unpack(DIM))
         if self.icon then self.icon:SetVertexColor(unpack(DIM)) end
     end)
@@ -141,7 +217,7 @@ end
 local function Check(parent, label, get, set, tip)
     local b = CreateFrame("Button", nil, parent)
     b:SetHeight(22)
-    b.box = Fill(b, "ARTWORK", 1, 1, 1, 0.10)
+    b.box = Fill(b, "ARTWORK", Ink(0.10))
     b.box:SetSize(14, 14)
     b.box:SetPoint("LEFT", 0, 0)
     b.mark = Fill(b, "OVERLAY", A[1], A[2], A[3], 1)
@@ -154,12 +230,12 @@ local function Check(parent, label, get, set, tip)
     function b:Update()
         local on = get() and true or false
         self.mark:SetShown(on)
-        self.box:SetColorTexture(1, 1, 1, on and 0.16 or 0.10)
+        self.box:SetColorTexture(Ink(on and 0.16 or 0.10))
         self:SetAlpha(self:IsEnabled() and 1 or 0.4)
     end
     b:SetScript("OnClick", function(self) set(not get()); self:Update() end)
     b:SetScript("OnEnter", function(self)
-        self.text:SetTextColor(1, 1, 1)
+        self.text:SetTextColor(unpack(STRONG))
         if tip then Tooltip(self, label, tip) end
     end)
     b:SetScript("OnLeave", function(self) self.text:SetTextColor(unpack(TEXT)); GameTooltip:Hide() end)
@@ -198,12 +274,34 @@ end
 -- The window
 --------------------------------------------------------------------------------
 
+-- The default UI's dialog border, on a frame of its own that reaches past the window's edge so
+-- the border wraps the window instead of covering its corners.
+local DIALOG_EDGE = 11
+local function DialogFrame(f)
+    if not f.SetBackdrop and not BackdropTemplateMixin then return nil end
+    local ok, edge = pcall(CreateFrame, "Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    if not ok or not edge or not edge.SetBackdrop then return nil end
+    edge:SetPoint("TOPLEFT", -DIALOG_EDGE, DIALOG_EDGE)
+    edge:SetPoint("BOTTOMRIGHT", DIALOG_EDGE, -DIALOG_EDGE)
+    -- Under the title bar, the list and the footer, which are the window's other children.
+    edge:SetFrameLevel(f:GetFrameLevel())
+    edge:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+        edgeSize = 32,
+        insets = { left = DIALOG_EDGE, right = DIALOG_EDGE, top = DIALOG_EDGE, bottom = DIALOG_EDGE },
+    })
+    edge:SetBackdropColor(unpack(T.bg))
+    return edge
+end
+
 function UI:Init()
     if self.frame then return end
     PL.db.window = type(PL.db.window) == "table" and PL.db.window or {}
     local saved = PL.db.window
-    self.offset = 0
+    self.offset = self.offset or 0
     self.rows = {}
+    self:UseTheme(PL.settings.theme)
 
     local f = CreateFrame("Frame", "SpokenPlaylistFrame", UIParent)
     self.frame = f
@@ -217,11 +315,20 @@ function UI:Init()
     if f.SetResizeBounds then f:SetResizeBounds(MIN_W, MIN_H, 900, 1200) else f:SetMinResize(MIN_W, MIN_H) end
     f:EnableMouse(true)
     f:Hide()
-    tinsert(UISpecialFrames, f:GetName())
+    if not self.special then
+        self.special = true
+        tinsert(UISpecialFrames, f:GetName())
+    end
 
-    local bg = Fill(f, "BACKGROUND", 0.067, 0.063, 0.086, 0.97)
-    bg:SetAllPoints()
-    Border(f, 1, 1, 1, 0.09)
+    local edge = T.frame == "dialog" and DialogFrame(f) or nil
+    if edge then
+        -- The border is part of the window: keep it on screen too.
+        f:SetClampRectInsets(-DIALOG_EDGE, DIALOG_EDGE, DIALOG_EDGE, -DIALOG_EDGE)
+    else
+        local bg = Fill(f, "BACKGROUND", unpack(T.bg))
+        bg:SetAllPoints()
+        Border(f, unpack(T.border))
+    end
 
     self:BuildTitle()
     self:BuildNowPlaying()
@@ -240,7 +347,10 @@ function UI:Init()
     end)
     f:SetScript("OnSizeChanged", function() UI:Layout() end)
 
-    PL:OnChange(function(what, arg) UI:OnChange(what, arg) end)
+    if not self.listening then
+        self.listening = true
+        PL:OnChange(function(what, arg) UI:OnChange(what, arg) end)
+    end
 
     StaticPopupDialogs.SPOKENPLAYLIST_CLEAR = {
         text = "Remove every line from your Spoken playlist?",
@@ -250,6 +360,26 @@ function UI:Init()
     }
 
     if saved.shown then f:Show() end
+end
+
+--- Build the window again in the look now chosen. A frame cannot be destroyed, so the old one
+--- is hidden and left; this only runs when the player picks another look.
+function UI:Rebuild()
+    local old = self.frame
+    if not old then return end
+    local settingsWere = self.settingsShown
+    self:EndDrag(false)
+    -- Its scripts first: hiding it must not record the window as closed.
+    old:SetScript("OnShow", nil)
+    old:SetScript("OnHide", nil)
+    old:SetScript("OnSizeChanged", nil)
+    self:SavePosition()
+    old:Hide()
+    old:SetParent(nil)
+    self.frame, self.portrait, self.portraitClip, self.noParts = nil, nil, nil, nil
+    self.settingsShown = false
+    self:Init()
+    if settingsWere and self.frame:IsShown() then self:ShowSettings(true) end
 end
 
 function UI:RestorePosition()
@@ -308,7 +438,7 @@ function UI:BuildTitle()
 
     local title = Text(bar, "GameFontHighlight")
     title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
-    title:SetText("|cffb48cffSpoken|r Playlist")
+    title:SetText(Hex(A) .. "Spoken|r Playlist")
 
     self.count = Text(bar, "GameFontDisableSmall", FAINT)
     self.count:SetPoint("LEFT", title, "RIGHT", 8, -1)
@@ -318,7 +448,7 @@ function UI:BuildTitle()
     self.gear = IconButton(bar, "gear", 24, "Settings", function() UI:ShowSettings(not UI.settingsShown) end)
     self.gear:SetPoint("RIGHT", close, "LEFT", -2, 0)
 
-    local line = Fill(bar, "BORDER", 1, 1, 1, 0.06)
+    local line = Fill(bar, "BORDER", Ink(0.06))
     line:SetPoint("BOTTOMLEFT", 1, 0)
     line:SetPoint("BOTTOMRIGHT", -1, 0)
     line:SetHeight(1)
@@ -335,7 +465,7 @@ function UI:BuildNowPlaying()
     np:SetPoint("TOPLEFT", 1, -TITLE_H)
     np:SetPoint("TOPRIGHT", -1, -TITLE_H)
     np:SetHeight(NOW_H)
-    local bg = Fill(np, "BACKGROUND", 0.098, 0.090, 0.128, 1)
+    local bg = Fill(np, "BACKGROUND", unpack(T.panel))
     bg:SetAllPoints()
 
     -- Spoken's own round portrait where it offers one; a speaker icon otherwise.
@@ -371,7 +501,7 @@ function UI:BuildNowPlaying()
     self.npLabel:SetPoint("TOPLEFT", self.npHeader, "BOTTOMLEFT", 0, -4)
     self.npLabel:SetPoint("RIGHT", self.playAllBtn, "LEFT", -8, 0)
 
-    local track = Fill(np, "ARTWORK", 1, 1, 1, 0.05)
+    local track = Fill(np, "ARTWORK", Ink(0.05))
     track:SetPoint("BOTTOMLEFT")
     track:SetPoint("BOTTOMRIGHT")
     track:SetHeight(2)
@@ -402,8 +532,8 @@ function UI:UpdateNowPlaying()
         local label = present.label ~= "" and present.label or nil
         self.npHeader:SetText(header or label or "Playing")
         local sub = header and label or (clip.source and clip.source.title) or ""
-        if PL:IsPaused() then sub = "|cffb48cffPaused|r" .. (sub ~= "" and ("  ·  " .. sub) or "") end
-        if not clip.playlistId and PL.source then sub = (sub ~= "" and (sub .. "  ·  ") or "") .. "|cff7a7686live|r" end
+        if PL:IsPaused() then sub = Hex(A) .. "Paused|r" .. (sub ~= "" and ("  ·  " .. sub) or "") end
+        if not clip.playlistId and PL.source then sub = (sub ~= "" and (sub .. "  ·  ") or "") .. Hex(FAINT) .. "live|r" end
         self.npLabel:SetText(sub)
     else
         self.npHeader:SetText("Nothing playing")
@@ -453,13 +583,13 @@ function UI:BuildList()
     sb:SetWidth(10)
     sb:SetPoint("TOPRIGHT", -2, -4)
     sb:SetPoint("BOTTOMRIGHT", -2, 4)
-    local track = Fill(sb, "BACKGROUND", 1, 1, 1, 0.04)
+    local track = Fill(sb, "BACKGROUND", Ink(0.04))
     track:SetWidth(3)
     track:SetPoint("TOP")
     track:SetPoint("BOTTOM")
     sb:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
     local thumb = sb:GetThumbTexture()
-    thumb:SetVertexColor(1, 1, 1, 0.22)
+    thumb:SetVertexColor(Ink(0.22))
     thumb:SetSize(4, 36)
     sb:SetValueStep(1)
     if sb.SetObeyStepOnDrag then sb:SetObeyStepOnDrag(true) end
@@ -518,13 +648,13 @@ function UI:CreateRow()
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:RegisterForDrag("LeftButton")
 
-    row.hl = Fill(row, "BACKGROUND", 1, 1, 1, 0)
+    row.hl = Fill(row, "BACKGROUND", Ink(0))
     row.hl:SetAllPoints()
     row.bar = Fill(row, "ARTWORK", A[1], A[2], A[3], 1)
     row.bar:SetPoint("TOPLEFT")
     row.bar:SetPoint("BOTTOMLEFT")
     row.bar:SetWidth(2)
-    row.sep = Fill(row, "BORDER", 1, 1, 1, 0.04)
+    row.sep = Fill(row, "BORDER", Ink(0.04))
     row.sep:SetPoint("BOTTOMLEFT", 12, 0)
     row.sep:SetPoint("BOTTOMRIGHT", -12, 0)
     row.sep:SetHeight(1)
@@ -611,18 +741,19 @@ function UI:RowTooltip(row)
     GameTooltip:SetOwner(row, "ANCHOR_NONE")
     GameTooltip:SetPoint("TOPRIGHT", row, "TOPLEFT", -8, 0)
     GameTooltip:SetText(head, 1, 1, 1)
-    if sub then GameTooltip:AddLine(sub, A[1], A[2], A[3]) end
+    local tipAccent = T.tip or A
+    if sub then GameTooltip:AddLine(sub, tipAccent[1], tipAccent[2], tipAccent[3]) end
     local text = Plain(entry.transcript)
     if text ~= "" then
         if #text > 700 then text = text:sub(1, 700) .. "…" end
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(text, TEXT[1], TEXT[2], TEXT[3], true)
+        GameTooltip:AddLine(text, TIP_TEXT[1], TIP_TEXT[2], TIP_TEXT[3], true)
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(("%s  ·  %s  ·  %s"):format(entry.sourceTitle or "Spoken", Duration(entry.length), Ago(entry.addedAt)),
-        FAINT[1], FAINT[2], FAINT[3])
-    GameTooltip:AddLine("Double-click: play  ·  Shift-click: play from here", FAINT[1], FAINT[2], FAINT[3])
-    GameTooltip:AddLine("Drag: reorder  ·  Right-click: remove", FAINT[1], FAINT[2], FAINT[3])
+        TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3])
+    GameTooltip:AddLine("Double-click: play  ·  Shift-click: play from here", TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3])
+    GameTooltip:AddLine("Drag: reorder  ·  Right-click: remove", TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3])
     GameTooltip:Show()
 end
 
@@ -638,9 +769,9 @@ function UI:PaintRow(row)
     if playing then
         row.hl:SetColorTexture(A[1], A[2], A[3], over and 0.16 or 0.11)
     elseif selected then
-        row.hl:SetColorTexture(1, 1, 1, over and 0.09 or 0.065)
+        row.hl:SetColorTexture(Ink(over and 0.09 or 0.065))
     else
-        row.hl:SetColorTexture(1, 1, 1, over and 0.04 or 0)
+        row.hl:SetColorTexture(Ink(over and 0.04 or 0))
     end
     row.bar:SetShown(playing or selected)
     row.bar:SetVertexColor(A[1], A[2], A[3], playing and 1 or 0.45)
@@ -663,8 +794,8 @@ function UI:BindRow(row, entry, index)
     row.entryId, row.index = entry.id, index
     local head, sub = Title(entry)
     local playing = PL:NowPlayingId() == entry.id
-    local color = playing and "|cffc8adff" or "|cffede8f7"
-    row.title:SetText(color .. head .. "|r" .. (sub and ("  |cff8f8a9e" .. sub .. "|r") or ""))
+    local color = Hex(playing and HI or TEXT)
+    row.title:SetText(color .. head .. "|r" .. (sub and ("  " .. Hex(DIM) .. sub .. "|r") or ""))
     local text = Plain(entry.transcript)
     if #text > 200 then text = text:sub(1, 200) end
     row.sub:SetText(text ~= "" and text or (entry.sourceTitle or ""))
@@ -813,6 +944,18 @@ function UI:BuildSettings()
         return fs
     end
 
+    -- The look, first: picking one builds the window again, and this stays in view when it does.
+    Heading("Look")
+    self.themeChecks = {}
+    for _, key in ipairs(THEME_ORDER) do
+        local theme = THEMES[key]
+        local c = Check(content, theme.name, function() return UI.theme == key end,
+            function() PL:SetSetting("theme", key) end, theme.about)
+        Place(c, 24)
+        self.themeChecks[#self.themeChecks + 1] = c
+    end
+    y = y - 10
+
     Heading("History")
 
     -- Lines to keep: a slider from 10 to 1000, or no limit at all.
@@ -827,7 +970,7 @@ function UI:BuildSettings()
     slider:SetOrientation("HORIZONTAL")
     slider:SetHeight(16)
     Place(slider, 26)
-    local sTrack = Fill(slider, "BACKGROUND", 1, 1, 1, 0.10)
+    local sTrack = Fill(slider, "BACKGROUND", Ink(0.10))
     sTrack:SetHeight(4)
     sTrack:SetPoint("LEFT")
     sTrack:SetPoint("RIGHT")
@@ -885,7 +1028,7 @@ function UI:BuildSettings()
     Option("Minimap button", "minimapButton",
         "Left-click shows or hides the playlist. Playlist is also in the menu of Spoken's own button.")
     Option("Button on Spoken's player", "spokenButton",
-        "Adds a Playlist button beside the line Spoken is reading. It shows from the next line on.")
+        "Adds a Playlist button to Spoken's player: in the row under the subtitles, or beside the line in Spoken's windows.")
 
     y = y - 10
     Heading("Keep lines from")
@@ -946,6 +1089,7 @@ function UI:ShowSettings(show)
         self.loadingSettings = nil
         self.UpdateKeep()
         for _, c in ipairs(self.settingsChecks) do c:Update() end
+        for _, c in ipairs(self.themeChecks) do c:Update() end
         self:BuildPartChecks()
         self.settings:SetVerticalScroll(0)
     else
@@ -963,7 +1107,7 @@ function UI:BuildFooter()
     foot:SetPoint("BOTTOMLEFT", 1, 1)
     foot:SetPoint("BOTTOMRIGHT", -1, 1)
     foot:SetHeight(FOOT_H - 1)
-    local line = Fill(foot, "BORDER", 1, 1, 1, 0.06)
+    local line = Fill(foot, "BORDER", Ink(0.06))
     line:SetPoint("TOPLEFT")
     line:SetPoint("TOPRIGHT")
     line:SetHeight(1)
@@ -1031,6 +1175,10 @@ function UI:OnChange(what, entry)
     if what == "added" and entry and PL.settings.followNew and not self.drag then
         self:Refresh()
         self:EnsureVisible(PL:IndexOf(entry.id))
+        return
+    end
+    if what == "settings" and entry == "theme" then
+        if PL.settings.theme ~= self.theme then self:Rebuild() end
         return
     end
     if what == "settings" and self.settingsShown then
