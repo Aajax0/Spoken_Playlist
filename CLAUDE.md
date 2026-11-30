@@ -38,7 +38,8 @@ Spoken_Playlist/
   tests/                Lua 5.1 checks with stub frames (see Testing)
   Bindings.xml          key bindings: toggle window, pause/resume, replay last line
   Media/Icons.tga       512x128 icon atlas, 8x2 cells of 64px, white on transparent (tinted in code)
-  Media/Logo.tga        64x64 add-on icon (also the minimap button's icon)
+  Media/Logo.tga        64x64 add-on icon (also the minimap button's icon): a gold octagon on navy,
+                        in the style of Spoken's own icon.tga, with list lines beside the play mark
   Media/Button.tga      64x64 white list glyph, the icon of the button in Spoken's player
   README.md             user-facing docs
   tools/dev-install.ps1 links (junction) or copies the add-on into the game's AddOns folder
