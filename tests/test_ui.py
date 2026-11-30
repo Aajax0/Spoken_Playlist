@@ -59,12 +59,16 @@ local function Obj(kind, name, parent)
     end
     m.SetColorTexture, m.SetVertexColor, m.SetTextColor, m.SetBackdropColor, m.SetShadowColor = colour, colour, colour, colour, colour
     function m.SetBackdropBorderColor(self, r, g, b) self.edgeColour = { r, g, b } end
+    function m.SetAlpha(self, a) self.alpha = a end
+    function m.SetGradient(self, dir, from, to) self.gradient = { dir, from, to } end
     function m.SetTexture(self, path) self.texture = path; return TEXTURE_LOADS end
     if kind == "Backdrop" then function m.SetBackdrop(self, t) self.backdrop = t end end
     return setmetatable(o, { __index = function(t, k)
         if m[k] then return m[k] end
         if k == "SetBackdrop" or k == "SetResizeBounds" then return nil end
-        return function() end
+        -- Only method names (capitalised) exist on a frame; a missing field is nil, as in game.
+        if type(k) == "string" and k:match("^%u") then return function() end end
+        return nil
     end })
 end
 UIParent = Obj("Frame", "UIParent")
@@ -81,6 +85,7 @@ GameTooltip = Obj("GameTooltip", "GameTooltip")
 UISpecialFrames, StaticPopupDialogs, SlashCmdList = {}, {}, {}
 YES, NO = "Yes", "No"
 tinsert = table.insert
+function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 function wipe(t) for k in pairs(t) do t[k] = nil end; return t end
 function hooksecurefunc(t, name, fn)
     local original = t[name]
@@ -277,6 +282,34 @@ UI.frame:Hide()
 PL:SetSetting("theme", "slate")
 check("a closed window stays closed when the look changes", UI.frame:IsShown() == false and PL.db.window.shown == false)
 
+-- Background opacity, and the player strip set apart from the list.
+PL.settings.theme = "spoken"; UI:Rebuild()
+check("opacity: solid by default", PL.settings.opacity == 1 and UI.backEdge.colour[4] == 1 and UI.backEdge.paper.alpha == 1)
+PL:SetSetting("opacity", 0.5)
+check("opacity: the paper and the colour under it fade together, at once",
+    UI.backEdge.colour[4] == 0.5 and UI.backEdge.paper.alpha == 0.5)
+check("opacity: the player strip on paper keeps its own wash", UI.npBack.colour[4] == 0.30)
+PL:SetSetting("theme", "slate")
+check("opacity: kept through a change of look; a flat look fades its fill and its solid strip",
+    math.abs(UI.backFill.colour[4] - 0.96 * 0.5) < 1e-9 and UI.npBack.colour[4] == 0.5 and UI.backEdge == nil)
+PL:SetSetting("opacity", 0.01)
+check("opacity: never fully invisible", math.abs(UI.backFill.colour[4] - 0.96 * 0.2) < 1e-9)
+UI.frame:Show(); UI:ShowSettings(true)
+PL:SetSetting("opacity", 0.8)
+UI:ShowSettings(false); UI:ShowSettings(true)
+check("opacity: the slider in the window shows the saved value without changing it",
+    UI.opacitySlider:GetValue() == 80 and PL.settings.opacity == 0.8)
+UI.opacitySlider:SetValue(43)
+check("opacity: the slider in the window sets it in steps of 5%", PL.settings.opacity == 0.45)
+UI:ShowSettings(false)
+for _, key in ipairs(UI.THEME_ORDER) do
+    PL:SetSetting("theme", key)
+    local t = UI.THEMES[key]
+    check(key .. ": player strip has its own colour and a line under it",
+        t.divider ~= nil and UI.npBack.colour[1] == t.panel[1] and (t.panel[1] ~= t.bg[1] or t.panel[4] ~= t.bg[4]))
+end
+PL:SetSetting("opacity", 1); PL:SetSetting("theme", "spoken")
+
 -- The page on Spoken's settings. SpokenLayout here records the rows it is asked for.
 check("no SpokenLayout: no page, settings stay in the window", Options:Setup() == false and Options:Open() == false)
 PL:Show(); PL:OpenSettings()
@@ -321,7 +354,7 @@ PL.settings.theme = "spoken"; UI:Rebuild()
 check("page built on Spoken's settings " .. tostring(Options.error or ""), Options:Setup() == true and page ~= nil)
 check("a tab named Playlist, after Bosses and before Developer", page.name == "Playlist" and page.order > 5.5 and page.order < 6
     and page.panel.name == "Spoken Playlist" and contentHeight == 540)
-local wanted = { "Look", "Minimap button", "Button on Spoken's player", "Lines to keep", "No limit",
+local wanted = { "Look", "Background opacity", "Minimap button", "Button on Spoken's player", "Lines to keep", "No limit",
     "Add new lines at the top", "Keep one copy of a repeated line", "Scroll to new lines", "Quests",
     "Open the playlist", "Clear the playlist" }
 local missing = {}
@@ -355,6 +388,11 @@ check("lines to keep is greyed while No limit is on", keep.applies() == false)
 byLabel["No limit"].write(false)
 check("and live again without it", keep.applies() == true)
 
+local op = byLabel["Background opacity"]
+op.write(0.6)
+check("opacity on the Spoken page: 20% to 100%, applied at once", op.lo == 0.2 and op.hi == 1 and op.step == 0.05
+    and op.read() == 0.6
+    and math.abs((UI.backEdge or UI.backFill).colour[4] - UI.THEMES[UI.theme].bg[4] * 0.6) < 1e-9)
 local quests = byLabel["Quests"]
 quests.write(false)
 check("a part can be left out", PL.settings.ignore.quests == true and quests.read() == false)
@@ -382,7 +420,8 @@ PL:SetSetting("minimapButton", false); PL:SetSetting("newestOnTop", true)
 resetClick()
 check("Defaults puts every setting back, look included, and keeps the lines",
     PL.settings.minimapButton == true and PL.settings.newestOnTop == false and PL.settings.maxLines == 100
-    and PL.settings.theme == "spoken" and UI.theme == "spoken" and PL:Count() == 20)
+    and PL.settings.theme == "spoken" and UI.theme == "spoken" and PL:Count() == 20
+    and PL.settings.opacity == 1 and UI.backEdge.colour[4] == 1)
 
 byLabel["Clear the playlist"].click()
 check("Clear the playlist empties it", PL:Count() == 0)

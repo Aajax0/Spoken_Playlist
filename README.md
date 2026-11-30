@@ -72,6 +72,8 @@ same settings inside the playlist window instead.)
   Spoken's own small window), **Blizzard** (the default UI's gold and dialog border), **Slate**
   (neutral grey, to sit beside ElvUI or EllesmereUI) or **Violet** (dark and flat, in the purple
   of Spoken's name). It changes at once.
+- **Background opacity:** 20–100%. Lower lets the game show through the window; the text and
+  buttons stay solid.
 - **Lines to keep:** 10–1000, or **No limit**. When the list is full, the oldest lines are removed first.
 - **Add new lines at the top:** off by default, so new lines go to the bottom like a playlist.
 - **Keep one copy of a repeated line:** hearing a line again moves it to the newest place instead of adding a duplicate.

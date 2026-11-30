@@ -46,7 +46,7 @@ local THEMES = {
         light = true,
         accent = { 0.61, 0.10, 0.10 }, hi = { 0.61, 0.10, 0.10 },
         text = { 0.19, 0.17, 0.13 }, dim = { 0.36, 0.28, 0.19 }, faint = { 0.50, 0.36, 0.24 },
-        bg = { 0.737, 0.588, 0.380, 1 }, panel = { 0.30, 0.20, 0.08, 0.10 },
+        bg = { 0.737, 0.588, 0.380, 1 }, panel = { 0.22, 0.13, 0.04, 0.30 }, divider = { 0.33, 0.20, 0.07, 0.75 },
         border = { 0.30, 0.20, 0.10, 0.6 }, tip = { 1.0, 0.82, 0.0 },
         frame = "dialog", edgeSize = 24, edgeInset = 7, edgeColor = { 0.95, 0.68, 0.35 },
         paper = [[Interface\AddOns\Spoken\Textures\MinimalParchment]],
@@ -55,21 +55,21 @@ local THEMES = {
         name = "Violet", about = "Dark and flat, in the purple of Spoken's name.",
         accent = { 0.706, 0.549, 1.0 }, hi = { 0.784, 0.678, 1.0 },
         text = { 0.93, 0.91, 0.97 }, dim = { 0.62, 0.60, 0.68 }, faint = { 0.45, 0.43, 0.50 },
-        bg = { 0.067, 0.063, 0.086, 0.97 }, panel = { 0.098, 0.090, 0.128, 1 },
+        bg = { 0.067, 0.063, 0.086, 0.97 }, panel = { 0.135, 0.120, 0.190, 1 }, divider = { 0.706, 0.549, 1.0, 0.30 },
         border = { 1, 1, 1, 0.09 },
     },
     blizzard = {
         name = "Blizzard", about = "The default UI: gold on black, with the game's dialog border.",
         accent = { 1.0, 0.82, 0.0 }, hi = { 1.0, 0.90, 0.45 },
         text = { 1, 1, 1 }, dim = { 0.78, 0.76, 0.70 }, faint = { 0.55, 0.53, 0.48 },
-        bg = { 0.04, 0.04, 0.04, 0.92 }, panel = { 0.11, 0.10, 0.08, 1 },
+        bg = { 0.04, 0.04, 0.04, 0.92 }, panel = { 0.17, 0.14, 0.08, 1 }, divider = { 1.0, 0.82, 0.0, 0.35 }, shade = 0.5,
         border = { 1, 1, 1, 0.06 }, frame = "dialog",
     },
     slate = {
         name = "Slate", about = "Neutral grey with a black edge, to sit beside ElvUI or EllesmereUI.",
         accent = { 0.424, 0.722, 1.0 }, hi = { 0.62, 0.82, 1.0 },
         text = { 0.90, 0.90, 0.90 }, dim = { 0.60, 0.60, 0.60 }, faint = { 0.42, 0.42, 0.42 },
-        bg = { 0.07, 0.07, 0.07, 0.96 }, panel = { 0.11, 0.11, 0.11, 1 },
+        bg = { 0.07, 0.07, 0.07, 0.96 }, panel = { 0.16, 0.16, 0.17, 1 }, divider = { 0, 0, 0, 1 }, shade = 0.5,
         border = { 0, 0, 0, 1 },
     },
 }
@@ -307,6 +307,7 @@ local function DialogFrame(f)
         paper:SetPoint("TOPLEFT", inset, -inset)
         paper:SetPoint("BOTTOMRIGHT", -inset, inset)
         if paper:SetTexture(T.paper) == false then paper:Hide() end
+        edge.paper = paper
     end
     return edge, inset
 end
@@ -342,10 +343,12 @@ function UI:Init()
     if edge then
         -- The border is part of the window: keep it on screen too.
         f:SetClampRectInsets(-inset, inset, inset, -inset)
+        self.backEdge, self.backFill = edge, nil
     else
         local bg = Fill(f, "BACKGROUND", unpack(T.bg))
         bg:SetAllPoints()
         Border(f, unpack(T.border))
+        self.backEdge, self.backFill = nil, bg
     end
 
     self:BuildTitle()
@@ -353,6 +356,7 @@ function UI:Init()
     self:BuildList()
     self:BuildSettings()
     self:BuildFooter()
+    self:ApplyOpacity()
 
     f:SetScript("OnShow", function()
         saved.shown = true
@@ -378,6 +382,28 @@ function UI:Init()
     }
 
     if saved.shown then f:Show() end
+end
+
+--- How see-through the window's background is (the "Background opacity" setting). Only what is
+--- behind the words fades: the paper or the fill, and the player strip where it is a solid
+--- colour. The border, the text and the buttons stay as they are, so the list is still readable.
+function UI:ApplyOpacity()
+    if not self.frame then return end
+    local opacity = tonumber(PL.settings.opacity) or 1
+    opacity = math.max(PL.OPACITY_MIN, math.min(1, opacity))
+    local r, g, b, a = unpack(T.bg)
+    a = (a or 1) * opacity
+    if self.backFill then self.backFill:SetColorTexture(r, g, b, a) end
+    local edge = self.backEdge
+    if edge then
+        edge:SetBackdropColor(r, g, b, a)
+        if edge.paper then edge.paper:SetAlpha(opacity) end
+    end
+    if self.npBack then
+        local pr, pg, pb, pa = unpack(T.panel)
+        -- A solid strip fades with the window; a wash over the paper is already see-through.
+        self.npBack:SetColorTexture(pr, pg, pb, (pa or 1) >= 1 and opacity or pa)
+    end
 end
 
 --- Build the window again in the look now chosen. A frame cannot be destroyed, so the old one
@@ -489,8 +515,29 @@ function UI:BuildNowPlaying()
     np:SetPoint("TOPLEFT", 1, -TITLE_H)
     np:SetPoint("TOPRIGHT", -1, -TITLE_H)
     np:SetHeight(NOW_H)
+    -- The player is set apart from the list under it: a band of its own colour, a line along
+    -- its foot (the progress bar runs over that line), and a short shadow cast onto the list.
     local bg = Fill(np, "BACKGROUND", unpack(T.panel))
     bg:SetAllPoints()
+    self.npBack = bg
+    local shade = CreateFrame("Frame", nil, f)
+    shade:SetPoint("TOPLEFT", np, "BOTTOMLEFT")
+    shade:SetPoint("TOPRIGHT", np, "BOTTOMRIGHT")
+    shade:SetHeight(10)
+    -- Over the rows, which are frames of their own; it takes no clicks.
+    shade:SetFrameLevel(f:GetFrameLevel() + 10)
+    local cast = shade:CreateTexture(nil, "OVERLAY")
+    cast:SetAllPoints()
+    cast:SetTexture("Interface\\Buttons\\WHITE8X8")
+    local strength = T.shade or 0.30
+    if cast.SetGradient and CreateColor then
+        cast:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, strength))
+    elseif cast.SetGradientAlpha then
+        cast:SetGradientAlpha("VERTICAL", 0, 0, 0, 0, 0, 0, 0, strength)
+    else
+        cast:SetVertexColor(0, 0, 0, strength / 3)
+        shade:SetHeight(3)
+    end
 
     -- Spoken's own round portrait where it offers one; a speaker icon otherwise.
     if Spoken and Spoken.CreatePortrait then
@@ -525,7 +572,7 @@ function UI:BuildNowPlaying()
     self.npLabel:SetPoint("TOPLEFT", self.npHeader, "BOTTOMLEFT", 0, -4)
     self.npLabel:SetPoint("RIGHT", self.playAllBtn, "LEFT", -8, 0)
 
-    local track = Fill(np, "ARTWORK", Ink(0.05))
+    local track = Fill(np, "ARTWORK", unpack(T.divider))
     track:SetPoint("BOTTOMLEFT")
     track:SetPoint("BOTTOMRIGHT")
     track:SetHeight(2)
@@ -1054,6 +1101,41 @@ function UI:BuildSettings()
     Option("Button on Spoken's player", "spokenButton",
         "Adds a Playlist button to Spoken's player: in the row under the subtitles, or beside the line in Spoken's windows.")
 
+    -- Background opacity: how much of the game shows through behind the list.
+    local opLabel = Text(content, "GameFontHighlightSmall", TEXT)
+    opLabel:SetText("Background opacity")
+    opLabel:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y - 4)
+    local opValue = Text(content, "GameFontHighlightSmall", { A[1], A[2], A[3] }, "RIGHT")
+    opValue:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, y - 4)
+    y = y - 24
+    local opSlider = CreateFrame("Slider", nil, content)
+    opSlider:SetOrientation("HORIZONTAL")
+    opSlider:SetHeight(16)
+    Place(opSlider, 26)
+    local opTrack = Fill(opSlider, "BACKGROUND", Ink(0.10))
+    opTrack:SetHeight(4)
+    opTrack:SetPoint("LEFT")
+    opTrack:SetPoint("RIGHT")
+    opSlider:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+    local opThumb = opSlider:GetThumbTexture()
+    opThumb:SetVertexColor(A[1], A[2], A[3], 1)
+    opThumb:SetSize(10, 14)
+    opSlider:SetMinMaxValues(PL.OPACITY_MIN * 100, 100)
+    opSlider:SetValueStep(5)
+    if opSlider.SetObeyStepOnDrag then opSlider:SetObeyStepOnDrag(true) end
+    opSlider:EnableMouseWheel(true)
+    opSlider:SetScript("OnMouseWheel", function(s, delta) s:SetValue(s:GetValue() + delta * 5) end)
+    local function ShowOpacity()
+        opValue:SetText(("%d%%"):format(math.floor((tonumber(S.opacity) or 1) * 100 + 0.5)))
+    end
+    opSlider:SetScript("OnValueChanged", function(_, value)
+        if UI.loadingSettings then return end
+        value = math.floor(value / 5 + 0.5) * 5 / 100
+        if value ~= S.opacity then PL:SetSetting("opacity", value) end
+        ShowOpacity()
+    end)
+    self.opacitySlider, self.ShowOpacity = opSlider, ShowOpacity
+
     y = y - 10
     Heading("Keep lines from")
     self.partsTop = y
@@ -1110,7 +1192,9 @@ function UI:ShowSettings(show)
     if self.settingsShown then
         self.loadingSettings = true
         self.keepSlider:SetValue(tonumber(PL.settings.maxLines) or 100)
+        self.opacitySlider:SetValue((tonumber(PL.settings.opacity) or 1) * 100)
         self.loadingSettings = nil
+        self.ShowOpacity()
         self.UpdateKeep()
         for _, c in ipairs(self.settingsChecks) do c:Update() end
         for _, c in ipairs(self.themeChecks) do c:Update() end
@@ -1199,6 +1283,10 @@ function UI:OnChange(what, entry)
     if what == "added" and entry and PL.settings.followNew and not self.drag then
         self:Refresh()
         self:EnsureVisible(PL:IndexOf(entry.id))
+        return
+    end
+    if what == "settings" and entry == "opacity" then
+        self:ApplyOpacity()
         return
     end
     if what == "settings" and entry == "theme" then

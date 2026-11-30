@@ -10,7 +10,7 @@ reorder, trim and remove from.
 - **Target game:** WoW: Forever, Interface `16001`. Classic Era `11509` and TBC Anniversary `20506`
   are also listed in the TOC because Spoken supports them, but Forever is the one that matters.
 - **Owner:** Aajax (the user), who plays WoW: Forever with Spoken installed.
-- **Status:** v1.3.1 (1.3.1 made the Spoken-matching look the default). 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
+- **Status:** v1.4.0 (1.3.1 made the Spoken-matching look the default, 1.3.2 the gold logo, 1.4.0 background opacity and a more distinct player strip; the user has seen the Spoken look and the logo in game and likes them). 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
   looks and the subtitle-row button; 1.3.0 the settings tab on Spoken's page. The user has loaded
   it in game (recording works, and the 1.1.0 button did not show because their Spoken uses the
   subtitle style). **The looks, the subtitle button and the settings tab have only been checked by
@@ -166,6 +166,12 @@ it before changing any integration code.**
     a new `SpokenPlaylistFrame`. Do not hard-code a colour in UI.lua: use those tables, `Ink(alpha)`
     or `Hex(colour)`. Tooltip text uses the fixed `TIP_*` colours because the game tooltip is
     always dark.
+    - **Opacity** (setting `opacity`, `PL.OPACITY_MIN`..1, `UI:ApplyOpacity`): fades only what is
+      behind the words (the fill or paper, and a solid player strip), live, without a rebuild.
+    - **The player strip must read as separate from the list** (the user asked: they blended). Each
+      look has a `panel` colour clearly off its `bg`, a `divider` line along the strip's foot (the
+      progress bar runs over it) and a short shadow cast onto the list (`shade`). Keep that
+      contrast when adding a look.
 12. **Settings live on Spoken's page** (Options.lua; the user asked for this): a "Playlist" tab
     under Options → AddOns → Spoken, built with the global `SpokenLayout` (`Scroll`, `New`, then
     `layout:Intro/Section/Checkbox/Slider/Dropdown/Button/Requires/Defaults/Refresh/Height`) and

@@ -26,10 +26,12 @@ local DEFAULTS = {
     minimapButton = true,   -- our own button on the minimap (Spoken's menu entry is always there)
     spokenButton = true,    -- a Playlist button beside the line in Spoken's own player
     theme = "spoken",       -- the window's look: a key of UI.THEMES
+    opacity = 1,            -- of the window's background, OPACITY_MIN..1; the text never fades
     ignore = {},            -- [sourceKey] = true: lines from that part of Spoken are not kept
 }
 
 PL.MAX_MIN, PL.MAX_MAX = MAX_MIN, MAX_MAX
+PL.OPACITY_MIN = 0.2
 
 local function Say(msg, ...)
     if select("#", ...) > 0 then msg = msg:format(...) end
@@ -257,6 +259,7 @@ function PL:ResetSettings()
     self:UpdateMinimapButton()
     self:RefreshSubtitleButton()
     self:Changed("settings", "theme")
+    self:Changed("settings", "opacity")
     self:Changed("settings")
 end
 

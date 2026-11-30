@@ -42,6 +42,13 @@ function Options:Build(Layout)
             function() return UI.theme or UI:UseTheme(PL.settings.theme) end, Set("theme"), nil,
             function(key) return UI.THEMES[key] and UI.THEMES[key].name or tostring(key) end)
     end
+    layout:Slider("Background opacity", PL.OPACITY_MIN, 1, 0.05,
+        function()
+            local n = tonumber(PL.settings.opacity) or 1
+            return math.max(PL.OPACITY_MIN, math.min(1, n))
+        end,
+        Set("opacity"), nil, Layout.Percent,
+        "How solid the window's background is. Lower lets the game show through; the text and buttons stay solid.")
     layout:Checkbox("Minimap button", "Left-click shows or hides the playlist; right-click opens these settings.",
         Get("minimapButton"), Set("minimapButton"))
     layout:Checkbox("Button on Spoken's player",
