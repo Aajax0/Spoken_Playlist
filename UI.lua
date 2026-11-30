@@ -881,6 +881,13 @@ function UI:BuildSettings()
     Option("Scroll to new lines", "followNew")
 
     y = y - 10
+    Heading("Window")
+    Option("Minimap button", "minimapButton",
+        "Left-click shows or hides the playlist. Playlist is also in the menu of Spoken's own button.")
+    Option("Button on Spoken's player", "spokenButton",
+        "Adds a Playlist button beside the line Spoken is reading. It shows from the next line on.")
+
+    y = y - 10
     Heading("Keep lines from")
     self.partsTop = y
     self.partChecks = {}

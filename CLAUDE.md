@@ -10,8 +10,9 @@ reorder, trim and remove from.
 - **Target game:** WoW: Forever, Interface `16001`. Classic Era `11509` and TBC Anniversary `20506`
   are also listed in the TOC because Spoken supports them, but Forever is the one that matters.
 - **Owner:** Aajax (the user), who plays WoW: Forever with Spoken installed.
-- **Status:** v1.0.0 is written and passes a headless mock test (40 checks). **It has not been run in
-  the real game yet.** The first job is likely fixing whatever happens on the first real load.
+- **Status:** v1.1.0 (adds the minimap button and the button in Spoken's player). v1.0.0 passed a
+  headless mock test (40 checks); the 1.1.0 additions passed their own mock checks. **It has not
+  been run in the real game yet.** The first job is likely fixing whatever happens on the first real load.
 
 Forever runs on the modern WoW client/UI API (closer to retail than to Classic Era), with
 retail-style add-on restrictions. Prefer modern APIs, and guard anything that may be missing.
@@ -33,7 +34,8 @@ Spoken_Playlist/
   UI.lua                the window: title bar, now-playing strip, virtualized list, settings, footer
   Bindings.xml          key bindings: toggle window, pause/resume, replay last line
   Media/Icons.tga       512x128 icon atlas, 8x2 cells of 64px, white on transparent (tinted in code)
-  Media/Logo.tga        64x64 add-on icon
+  Media/Logo.tga        64x64 add-on icon (also the minimap button's icon)
+  Media/Button.tga      64x64 white list glyph, the icon of the button in Spoken's player
   README.md             user-facing docs
   tools/dev-install.ps1 links (junction) or copies the add-on into the game's AddOns folder
 ```
@@ -121,8 +123,30 @@ it before changing any integration code.**
    - Hover: shows up/down/remove buttons and a full-text tooltip.
    - The line playing is highlighted, including a live Spoken line that has just been recorded
      (`liveEntry` map).
-8. **Commands:** `/spl` (`show`, `play`, `last`, `pause`, `stop`, `clear`, `options`, `reset`),
-   key bindings, and the Spoken minimap menu entry.
+8. **Commands:** `/spl` (`show`, `play`, `last`, `pause`, `stop`, `clear`, `options`, `minimap`,
+   `reset`), key bindings, and the Spoken minimap menu entry.
+9. **Minimap button** (`PL:SetupMinimapButton`, setting `minimapButton`): our own button, made with
+   the LibDataBroker-1.1 and LibDBIcon-1.0 that Spoken embeds (fetched through `LibStub`, not
+   bundled). LibDBIcon keeps its position and `hide` in `SpokenPlaylistDB.minimap`. Left-click
+   toggles the window, right-click opens settings. No libraries: no button, no error.
+10. **Button in Spoken's player** (`PL:OfferButton`, setting `spokenButton`): Spoken has no call for
+    adding a button to its player. Its player draws whatever is in `clip.present.actions`, and each
+    part of Spoken shares one actions list between its clips. On the public `CLIP_QUEUED` event we
+    append `PL.OPEN_ACTION` to that list once (or set a list on a clip that has none). The action's
+    `visible` reads the setting. It is anchored `topright` and placed after Report, so the subtitle
+    style (one corner slot, first `topright` action wins) shows it only when Report is off. This
+    edits tables owned by other add-ons, so keep it guarded and re-check `UI/Actions.lua` in Spoken
+    when it updates.
+
+## Naming, compared with Spoken's own add-ons
+
+- Folder `Spoken_<Name>` for code add-ons (`Spoken_Quests`, `Spoken_Places`…); audio packs are
+  `Spoken<Name>Audio`. We match.
+- TOC title `|cffb48cffSpoken|r |cff6cb8ff<Name>|r`, `## Group: Spoken`, `## Dependencies: Spoken`,
+  `## X-License`. We match.
+- `## X-Part-Of: Spoken` marks Spoken's official parts. We are third-party, so we leave it out.
+- Their saved variables are `Spoken<Name>Settings`; ours is `SpokenPlaylistDB` (it holds the list,
+  not just settings). Renaming it would lose saved lists, so it stays.
 
 ## Code layout notes
 

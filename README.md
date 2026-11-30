@@ -31,8 +31,16 @@ after adding files or changing the TOC.
 
 ## Use
 
-Open the window with **/spl**, from Spoken's minimap button (**Playlist**), or with a key
-binding (Key Bindings → AddOns → Spoken: Playlist).
+Open the window any of these ways:
+
+- **/spl** in chat.
+- The **Playlist minimap button** (left-click shows or hides the window, right-click opens settings).
+- The **Playlist button on Spoken's player**, beside the line being read.
+- **Playlist** in the menu of Spoken's own minimap button.
+- A key binding (Key Bindings → AddOns → Spoken: Playlist).
+
+The button on Spoken's player shows in Spoken's window styles. The subtitle style has room for
+one corner button, which Spoken's Report button takes when it is on.
 
 | Action | How |
 |---|---|
@@ -59,13 +67,15 @@ it resumes from the current sentence.) Spoken has the same limitation.
 - **Add new lines at the top:** off by default, so new lines go to the bottom like a playlist.
 - **Keep one copy of a repeated line:** hearing a line again moves it to the newest place instead of adding a duplicate.
 - **Scroll to new lines.**
+- **Minimap button:** show or hide the Playlist minimap button (also `/spl minimap`).
+- **Button on Spoken's player:** show or hide the Playlist button beside the line being read.
 - **Keep lines from:** choose which parts of Spoken (Quests, Gossip, Places, Books, Bosses…) are recorded.
 
 The playlist is saved for your whole account in `WTF/Account/<name>/SavedVariables/SpokenPlaylistDB.lua`.
 
 ## Commands
 
-`/spl` show or hide · `/spl play` · `/spl last` · `/spl pause` · `/spl stop` · `/spl clear` · `/spl options` · `/spl reset` (moves the window back to its default position and size)
+`/spl` show or hide · `/spl play` · `/spl last` · `/spl pause` · `/spl stop` · `/spl clear` · `/spl options` · `/spl minimap` · `/spl reset` (moves the window back to its default position and size)
 
 ## License
 

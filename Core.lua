@@ -23,6 +23,8 @@ local DEFAULTS = {
     newestOnTop = false,
     replaceRepeats = true,
     followNew = true,
+    minimapButton = true,   -- our own button on the minimap (Spoken's menu entry is always there)
+    spokenButton = true,    -- a Playlist button beside the line in Spoken's own player
     ignore = {},            -- [sourceKey] = true: lines from that part of Spoken are not kept
 }
 
@@ -30,7 +32,7 @@ PL.MAX_MIN, PL.MAX_MAX = MAX_MIN, MAX_MAX
 
 local function Say(msg, ...)
     if select("#", ...) > 0 then msg = msg:format(...) end
-    print("|cffb48cffSpoken|r |cffe6dcffPlaylist:|r " .. msg)
+    print("|cffb48cffSpoken|r |cff6cb8ffPlaylist:|r " .. msg)
 end
 PL.Say = Say
 
@@ -64,6 +66,8 @@ function PL:InitDB()
         if db.settings[k] == nil then db.settings[k] = Copy(v) end
     end
     if type(db.settings.ignore) ~= "table" then db.settings.ignore = {} end
+    -- LibDBIcon's own table: it keeps the button's place (minimapPos) and `hide` here.
+    if type(db.minimap) ~= "table" then db.minimap = {} end
     db.nextId = tonumber(db.nextId) or 1
     -- Drop anything a broken save left that cannot be played.
     for i = #db.entries, 1, -1 do
@@ -238,6 +242,7 @@ function PL:SetSetting(key, value)
     if key == "maxLines" or key == "unlimited" then
         if self:Trim() then self:Changed("trimmed") end
     end
+    if key == "minimapButton" then self:UpdateMinimapButton() end
     self:Changed("settings", key)
 end
 
@@ -457,12 +462,117 @@ function PL:Connect()
     Spoken:RegisterCallback("CLIP_STOPPED", function() PL:Changed("playback") end)
     Spoken:RegisterCallback("AUDIO_CHANGED", function() PL:Changed("playback") end)
     Spoken:RegisterCallback("QUEUE_EMPTY", function() PL:Changed("playback") end)
+    -- Before the line starts and before Spoken's player lays out its buttons for it.
+    pcall(Spoken.RegisterCallback, Spoken, "CLIP_QUEUED", function(clip) PL:OfferButton(clip) end)
 
     if Spoken.Minimap and Spoken.Minimap.AddEntry and self.source then
         pcall(Spoken.Minimap.AddEntry, Spoken.Minimap, SOURCE_KEY, {
             id = "window", text = "Playlist", order = 1,
             onClick = function() PL:Toggle() end,
         })
+    end
+end
+
+--------------------------------------------------------------------------------
+-- A Playlist button in Spoken's own player
+--------------------------------------------------------------------------------
+
+-- Spoken's player shows, beside its Stop and Skip, the buttons the speaking clip brings in
+-- `clip.present.actions` (module tier: Spoken's UI/Actions.lua). Every part of Spoken gives its
+-- clips one shared list (its Report button), so ours is added to that list the first time a clip
+-- of the part is queued. There is no call for this, so it is all guarded: if a Spoken update
+-- changes the shape, the button is simply not there.
+local OPEN_ACTION = {
+    id = "playlist",
+    icon = PL.MEDIA .. "Button",
+    label = "Playlist",
+    -- The subtitle style has room for one corner button and gives it to the first action
+    -- anchored there. Ours goes after Report, so it shows there only when Report does not.
+    anchor = "topright",
+    visible = function() return PL.settings ~= nil and PL.settings.spokenButton ~= false end,
+    tooltip = function(tooltip)
+        tooltip:SetText("Playlist")
+        tooltip:AddLine("Show or hide the lines you have heard.", 0.8, 0.8, 0.8)
+    end,
+    onClick = function() PL:Toggle() end,
+}
+PL.OPEN_ACTION = OPEN_ACTION
+local SOLO_ACTIONS = { OPEN_ACTION }
+
+function PL:OfferButton(clip)
+    if type(clip) ~= "table" or clip.textOnly then return end
+    local present = clip.present
+    if type(present) ~= "table" then return end
+    local actions = present.actions
+    if actions == nil then
+        present.actions = SOLO_ACTIONS
+    elseif type(actions) == "table" then
+        for _, action in ipairs(actions) do
+            if action == OPEN_ACTION then return end
+        end
+        actions[#actions + 1] = OPEN_ACTION
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Minimap button
+--------------------------------------------------------------------------------
+
+local MINIMAP_NAME = "SpokenPlaylist"
+
+--- Our own minimap button, made with the LibDataBroker and LibDBIcon that Spoken embeds (the same
+--- two Spoken's button uses), so it behaves like every other add-on's button: it can be dragged
+--- round the minimap, shows in the add-on compartment, and button collectors pick it up.
+function PL:SetupMinimapButton()
+    if self.minimapObject then return end
+    local LibStub = _G.LibStub
+    if type(LibStub) ~= "table" then return end
+    local ok, broker, icon = pcall(function()
+        return LibStub("LibDataBroker-1.1", true), LibStub("LibDBIcon-1.0", true)
+    end)
+    if not ok or not broker or not icon then return end
+
+    local db = self.db.minimap
+    -- Seeded once, so the button does not start underneath Spoken's own (at 204).
+    if db.minimapPos == nil then db.minimapPos = 228 end
+    db.hide = not self.settings.minimapButton
+
+    local made, object = pcall(broker.NewDataObject, broker, MINIMAP_NAME, {
+        type = "launcher",
+        text = "Spoken: Playlist",
+        icon = self.MEDIA .. "Logo",
+        OnClick = function(_, mouseButton)
+            if mouseButton == "RightButton" then
+                PL:Show()
+                if ns.UI then ns.UI:ShowSettings(true) end
+            else
+                PL:Toggle()
+            end
+        end,
+        OnTooltipShow = function(tooltip)
+            tooltip:SetText("|cffb48cffSpoken|r |cff6cb8ffPlaylist|r")
+            local n = PL:Count()
+            tooltip:AddLine(n == 1 and "1 line" or (n .. " lines"), 1, 1, 1)
+            tooltip:AddLine("Left-click: show or hide", 0.7, 0.7, 0.7)
+            tooltip:AddLine("Right-click: settings", 0.7, 0.7, 0.7)
+        end,
+    })
+    if not made or not object then return end
+    if not pcall(icon.Register, icon, MINIMAP_NAME, object, db) then return end
+    self.minimapObject = object
+    self.minimapIcon = icon
+end
+
+--- Shows or hides the button to match the "Minimap button" setting.
+function PL:UpdateMinimapButton()
+    if not self.minimapObject then self:SetupMinimapButton() end
+    local icon = self.minimapIcon
+    if not icon then return end
+    self.db.minimap.hide = not self.settings.minimapButton
+    if self.settings.minimapButton then
+        pcall(icon.Show, icon, MINIMAP_NAME)
+    else
+        pcall(icon.Hide, icon, MINIMAP_NAME)
     end
 end
 
@@ -519,8 +629,11 @@ SlashCmdList.SPOKENPLAYLIST = function(msg)
         PL:Show(); if ns.UI then ns.UI:ShowSettings(true) end
     elseif cmd == "reset" then
         if ns.UI then ns.UI:ResetPosition() end
+    elseif cmd == "minimap" then
+        PL:SetSetting("minimapButton", not PL.settings.minimapButton)
+        Say(PL.settings.minimapButton and "minimap button shown." or "minimap button hidden.")
     else
-        Say("/spl — show or hide · /spl play · last · pause · stop · clear · options · reset")
+        Say("/spl — show or hide · /spl play · last · pause · stop · clear · options · minimap · reset")
     end
 end
 
@@ -532,4 +645,5 @@ events:SetScript("OnEvent", function(self, event, name)
     PL:InitDB()
     PL:Connect()
     if ns.UI then ns.UI:Init() end
+    PL:SetupMinimapButton()
 end)
