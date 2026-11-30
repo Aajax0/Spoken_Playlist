@@ -8,6 +8,7 @@
 ## SavedVariables: SpokenPlaylistDB
 ## Group: Spoken
 ## X-License: MIT
+## X-Curse-Project-ID: 1841364
 
 Core.lua
 UI.lua
