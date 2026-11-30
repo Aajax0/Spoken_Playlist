@@ -1,0 +1,20 @@
+# Packaging for the BigWigs packager (https://github.com/BigWigsMods/packager), which builds the
+# release zip and uploads it to CurseForge when a version tag is pushed (.github/workflows/release.yml).
+package-as: Spoken_Playlist
+
+# In the repo, not in the add-on.
+ignore:
+  - tools
+  - tests
+  - CLAUDE.md
+  - .github
+  - .gitattributes
+  - .gitignore
+
+# The CurseForge slug of the add-on this one extends, so add-on managers install it too.
+required-dependencies:
+  - spoken
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown

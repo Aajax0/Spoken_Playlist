@@ -10,7 +10,7 @@ reorder, trim and remove from.
 - **Target game:** WoW: Forever, Interface `16001`. Classic Era `11509` and TBC Anniversary `20506`
   are also listed in the TOC because Spoken supports them, but Forever is the one that matters.
 - **Owner:** Aajax (the user), who plays WoW: Forever with Spoken installed.
-- **Status:** v1.4.0 (1.3.1 made the Spoken-matching look the default, 1.3.2 the gold logo, 1.4.0 background opacity and a more distinct player strip; the user has seen the Spoken look and the logo in game and likes them). 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
+- **Status:** v1.0.0, the first public version (see Releasing; in development these were: 1.3.1 made the Spoken-matching look the default, 1.3.2 the gold logo, 1.4.0 background opacity and a more distinct player strip; the user has seen the Spoken look and the logo in game and likes them). 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
   looks and the subtitle-row button; 1.3.0 the settings tab on Spoken's page. The user has loaded
   it in game (recording works, and the 1.1.0 button did not show because their Spoken uses the
   subtitle style). **The looks, the subtitle button and the settings tab have only been checked by
@@ -245,6 +245,15 @@ it before changing any integration code.**
 - A narrator-style integration via `Spoken:RegisterNarrator`.
 - Publish to CurseForge, which needs a `.pkgmeta` and a packager workflow.
 
+## Releasing
+
+- **The public version is 1.0.0.** Development used 1.0.0 to 1.4.0 before anything was published;
+  the user reset it to 1.0.0 for the first CurseForge release. Bump from there.
+- Release = bump `## Version` in the TOC, add a section to `CHANGELOG.md`, commit, then push a tag
+  `v<version>`. `.github/workflows/release.yml` checks the tag against the TOC and runs the BigWigs
+  packager (`.pkgmeta`), which makes a GitHub release and uploads to CurseForge.
+- The CurseForge upload needs the repo secret `CF_API_KEY` and `## X-Curse-Project-ID` in the TOC.
+  The packager knows Interface 16001 as game type `forever`.
 ## Conventions
 
 - Lua 5.1, no globals except `SpokenPlaylist`, `SpokenPlaylistDB`, `SpokenPlaylistFrame`, the slash
