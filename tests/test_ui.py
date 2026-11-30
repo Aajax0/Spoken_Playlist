@@ -6,6 +6,7 @@ repo = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.pat
 lua = lua51.LuaRuntime(unpack_returned_tuples=True)
 lua.globals().CORE = open(f"{repo}/Core.lua", encoding="utf-8").read()
 lua.globals().UISRC = open(f"{repo}/UI.lua", encoding="utf-8").read()
+lua.globals().OPTSRC = open(f"{repo}/Options.lua", encoding="utf-8").read()
 
 out = lua.execute(r'''
 local results = {}
@@ -77,6 +78,7 @@ GameTooltip = Obj("GameTooltip", "GameTooltip")
 UISpecialFrames, StaticPopupDialogs, SlashCmdList = {}, {}, {}
 YES, NO = "Yes", "No"
 tinsert = table.insert
+function wipe(t) for k in pairs(t) do t[k] = nil end; return t end
 function hooksecurefunc(t, name, fn)
     local original = t[name]
     t[name] = function(...) local r = { original(...) }; fn(...); return unpack(r) end
@@ -133,7 +135,8 @@ local core = assert(loadstring(CORE, "Core.lua"))
 local ui = assert(loadstring(UISRC, "UI.lua"))
 core("Spoken_Playlist", ns)
 ui("Spoken_Playlist", ns)
-local PL, UI = ns.PL, ns.UI
+assert(loadstring(OPTSRC, "Options.lua"))("Spoken_Playlist", ns)
+local PL, UI, Options = ns.PL, ns.UI, ns.Options
 local events
 for _, f in ipairs({}) do end
 
@@ -247,6 +250,123 @@ PL.settings.theme = "spoken"; UI:Rebuild()
 UI.frame:Hide()
 PL:SetSetting("theme", "slate")
 check("a closed window stays closed when the look changes", UI.frame:IsShown() == false and PL.db.window.shown == false)
+
+-- The page on Spoken's settings. SpokenLayout here records the rows it is asked for.
+check("no SpokenLayout: no page, settings stay in the window", Options:Setup() == false and Options:Open() == false)
+PL:Show(); PL:OpenSettings()
+check("without a page, settings open inside the window", UI.settingsShown == true)
+UI:ShowSettings(false)
+
+local rows, byLabel = {}, {}
+local function Row(kind, label, read, write)
+    local r = { kind = kind, label = label, read = read, write = write }
+    rows[#rows + 1] = r; byLabel[label] = r
+    return r
+end
+local resetClick, contentHeight, page, pageOpens, opened = nil, nil, nil, true, 0
+local layoutObj = {
+    Intro = function() end,
+    Section = function(_, text) Row("section", text) end,
+    Checkbox = function(_, label, tip, read, write) return Row("check", label, read, write) end,
+    Slider = function(_, label, lo, hi, step, read, write, apply, show)
+        local r = Row("slider", label, read, write); r.lo, r.hi, r.step, r.show = lo, hi, step, show; return r
+    end,
+    Dropdown = function(_, label, tip, values, read, write, apply, describe)
+        local r = Row("dropdown", label, read, write); r.values, r.describe = values, describe; return r
+    end,
+    Button = function(_, label, width, onClick) local r = Row("button", label); r.click = onClick; return r end,
+    Requires = function(_, row, applies) row.applies = applies end,
+    Defaults = function(_, onClick) resetClick = onClick end,
+    Refresh = function() end,
+    Height = function() return 500 end,
+}
+SpokenLayout = {
+    Scroll = function() return { child = Obj("Frame"), SetContentHeight = function(_, h) contentHeight = h end } end,
+    New = function() return layoutObj end,
+    Confirm = function(question, accept, cancel, fn) fn() end,
+    Number = function(v) return tostring(v) end,
+}
+Spoken.AddSettingsPage = function(_, panel, name, order, layout, scroller)
+    page = { panel = panel, name = name, order = order, Open = function() opened = opened + 1; return pageOpens end }
+    return page
+end
+Options.tried = nil
+PL.settings.theme = "spoken"; UI:Rebuild()
+check("page built on Spoken's settings " .. tostring(Options.error or ""), Options:Setup() == true and page ~= nil)
+check("a tab named Playlist, after Bosses and before Developer", page.name == "Playlist" and page.order > 5.5 and page.order < 6
+    and page.panel.name == "Spoken Playlist" and contentHeight == 540)
+local wanted = { "Look", "Minimap button", "Button on Spoken's player", "Lines to keep", "No limit",
+    "Add new lines at the top", "Keep one copy of a repeated line", "Scroll to new lines", "Quests",
+    "Open the playlist", "Clear the playlist" }
+local missing = {}
+for _, label in ipairs(wanted) do if not byLabel[label] then missing[#missing + 1] = label end end
+check("every setting has a row " .. table.concat(missing, ", "), #missing == 0)
+
+for label, key in pairs({ ["Minimap button"] = "minimapButton", ["Button on Spoken's player"] = "spokenButton",
+    ["No limit"] = "unlimited", ["Add new lines at the top"] = "newestOnTop",
+    ["Keep one copy of a repeated line"] = "replaceRepeats", ["Scroll to new lines"] = "followNew" }) do
+    local r = byLabel[label]
+    local before = PL.settings[key]
+    r.write(not before)
+    local changed = PL.settings[key] == (not before) and r.read() == (not before)
+    r.write(before)
+    check("checkbox reads and writes: " .. label, changed and PL.settings[key] == before)
+end
+
+local look = byLabel["Look"]
+check("look: the four looks, named", #look.values == 4 and look.describe("blizzard") == "Blizzard" and look.read() == "spoken")
+look.write("parchment")
+check("look: picked on Spoken's page, the window follows", UI.theme == "parchment" and look.read() == "parchment")
+
+local keep = byLabel["Lines to keep"]
+keep.write(50)
+check("lines to keep: 10 to 1000 in tens, trims the list", keep.lo == 10 and keep.hi == 1000 and keep.step == 10
+    and keep.read() == 50 and PL:Count() == 30 and keep.show(50) == "50")
+keep.write(20)
+check("lines to keep: lowering it removes the oldest", PL:Count() == 20)
+byLabel["No limit"].write(true)
+check("lines to keep is greyed while No limit is on", keep.applies() == false)
+byLabel["No limit"].write(false)
+check("and live again without it", keep.applies() == true)
+
+local quests = byLabel["Quests"]
+quests.write(false)
+check("a part can be left out", PL.settings.ignore.quests == true and quests.read() == false)
+quests.write(true)
+check("and kept again", PL.settings.ignore.quests == nil and quests.read() == true)
+
+UI.frame:Hide()
+byLabel["Open the playlist"].click()
+check("Open the playlist shows the window", UI.frame:IsShown())
+
+-- where settings open from
+opened = 0
+UI.gear.scripts.OnClick(UI.gear)
+check("the gear opens Spoken's page, not the window's panel", opened == 1 and UI.settingsShown == false)
+SlashCmdList.SPOKENPLAYLIST("options")
+check("/spl options opens Spoken's page", opened == 2 and UI.settingsShown == false)
+pageOpens = false
+UI.gear.scripts.OnClick(UI.gear)
+check("the game refuses to open it: the window's own panel instead", UI.settingsShown == true)
+UI.gear.scripts.OnClick(UI.gear)
+check("the gear closes that panel again", UI.settingsShown == false)
+pageOpens = true
+
+PL:SetSetting("minimapButton", false); PL:SetSetting("newestOnTop", true)
+resetClick()
+check("Defaults puts every setting back, look included, and keeps the lines",
+    PL.settings.minimapButton == true and PL.settings.newestOnTop == false and PL.settings.maxLines == 100
+    and PL.settings.theme == "spoken" and UI.theme == "spoken" and PL:Count() == 20)
+
+byLabel["Clear the playlist"].click()
+check("Clear the playlist empties it", PL:Count() == 0)
+
+-- a Spoken whose builder has changed under us
+SpokenLayout.New = function() return { Intro = function() error("changed") end } end
+local broken = { PL = PL, UI = UI }
+assert(loadstring(OPTSRC, "Options.lua"))("Spoken_Playlist", broken)
+check("a builder that fails leaves no page and no error thrown",
+    pcall(broken.Options.Setup, broken.Options) and broken.Options.page == nil and broken.Options:Open() == false)
 
 return table.concat(results, "\n")
 ''')

@@ -445,7 +445,13 @@ function UI:BuildTitle()
 
     local close = IconButton(bar, "close", 24, nil, function() f:Hide() end)
     close:SetPoint("RIGHT", -6, 0)
-    self.gear = IconButton(bar, "gear", 24, "Settings", function() UI:ShowSettings(not UI.settingsShown) end)
+    -- Spoken's page in the game's options where this Spoken has one for us; the panel in this
+    -- window otherwise, and to close that panel again.
+    self.gear = IconButton(bar, "gear", 24, "Settings", function()
+        if UI.settingsShown then return UI:ShowSettings(false) end
+        if ns.Options and ns.Options:Open() then return end
+        UI:ShowSettings(true)
+    end)
     self.gear:SetPoint("RIGHT", close, "LEFT", -2, 0)
 
     local line = Fill(bar, "BORDER", Ink(0.06))

@@ -10,10 +10,11 @@ reorder, trim and remove from.
 - **Target game:** WoW: Forever, Interface `16001`. Classic Era `11509` and TBC Anniversary `20506`
   are also listed in the TOC because Spoken supports them, but Forever is the one that matters.
 - **Owner:** Aajax (the user), who plays WoW: Forever with Spoken installed.
-- **Status:** v1.2.0. 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 added
-  the looks and the subtitle-row button. The user has loaded it in game (recording works, and the
-  1.1.0 button did not show because their Spoken uses the subtitle style). **The looks and the
-  subtitle button have only been checked by `tests/`, not seen in game.** The first job is likely fixing whatever happens on the first real load.
+- **Status:** v1.3.0. 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
+  looks and the subtitle-row button; 1.3.0 the settings tab on Spoken's page. The user has loaded
+  it in game (recording works, and the 1.1.0 button did not show because their Spoken uses the
+  subtitle style). **The looks, the subtitle button and the settings tab have only been checked by
+  `tests/`, not seen in game.** The first job is likely fixing whatever happens on the first real load.
 
 Forever runs on the modern WoW client/UI API (closer to retail than to Classic Era), with
 retail-style add-on restrictions. Prefer modern APIs, and guard anything that may be missing.
@@ -33,6 +34,8 @@ Spoken_Playlist/
   Spoken_Playlist.toc   ## Interface: 16001, 11509, 20506; Dependencies: Spoken; SavedVariables: SpokenPlaylistDB
   Core.lua              data, recording, trimming, reordering, playback, Spoken integration, slash command
   UI.lua                the window: title bar, now-playing strip, virtualized list, settings, footer
+  Options.lua           the Playlist tab on Spoken's page in the game's settings
+  tests/                Lua 5.1 checks with stub frames (see Testing)
   Bindings.xml          key bindings: toggle window, pause/resume, replay last line
   Media/Icons.tga       512x128 icon atlas, 8x2 cells of 64px, white on transparent (tinted in code)
   Media/Logo.tga        64x64 add-on icon (also the minimap button's icon)
@@ -155,6 +158,16 @@ it before changing any integration code.**
     a new `SpokenPlaylistFrame`. Do not hard-code a colour in UI.lua: use those tables, `Ink(alpha)`
     or `Hex(colour)`. Tooltip text uses the fixed `TIP_*` colours because the game tooltip is
     always dark.
+12. **Settings live on Spoken's page** (Options.lua; the user asked for this): a "Playlist" tab
+    under Options → AddOns → Spoken, built with the global `SpokenLayout` (`Scroll`, `New`, then
+    `layout:Intro/Section/Checkbox/Slider/Dropdown/Button/Requires/Defaults/Refresh/Height`) and
+    added with `Spoken:AddSettingsPage(panel, name, order, layout, scroller)`, the same way
+    `Spoken_Readables/UI/Options.lua` does it. Order 5.7 puts it after Bosses and before Developer.
+    It is built at `PLAYER_LOGIN`, when every part of Spoken has registered, so "Keep lines from"
+    is complete. `PL:OpenSettings()` (gear, minimap right-click, `/spl options`) opens the tab;
+    if there is no page or the game will not open it, it falls back to the settings panel inside
+    the window (`UI:BuildSettings`), which is kept for that reason. **Add any new setting in both
+    places**, plus `DEFAULTS` in Core.lua.
 
 ## Naming, compared with Spoken's own add-ons
 
@@ -181,7 +194,8 @@ it before changing any integration code.**
   `from lupa import lua51` to `loadstring` each file.
 - **Tests in the repo:** `python tests/test_core.py` (minimap button, the clip action, recording
   stays plain data) and `python tests/test_ui.py` (builds the window with stub frames in every
-  look, hover/drag/settings paths, look switching, the subtitle-row button). Both exit 1 on a
+  look, hover/drag/settings paths, look switching, the subtitle-row button, the settings tab
+  against a recording `SpokenLayout`). Both exit 1 on a
   failure. They do not cover what the original harness below did.
 - **Original headless test (not in the repo):** the first session used a mock harness. It stubs `CreateFrame` with generic frame
   objects, plus `GameTooltip`, `C_Timer`, `GetCursorPosition`, `IsMouseButtonDown` and so on. It mocks

@@ -1,0 +1,135 @@
+-- Spoken: Playlist — its page in the game's settings, as a tab on Spoken's own
+-- (Game Menu -> Options -> AddOns -> Spoken -> Playlist), beside Quests, Places and the rest.
+--
+-- Built with Spoken's page builder, the global SpokenLayout (Spoken's UI/Layout.lua), and added
+-- with Spoken:AddSettingsPage, the way Spoken's own parts add theirs, so the page looks and
+-- behaves like them. Both are module tier and may change: where either is missing, or building
+-- the page fails, there is no page and the gear opens the settings inside the playlist window.
+
+local ADDON, ns = ...
+local PL = ns.PL
+
+local Options = {}
+ns.Options = Options
+
+-- The game's settings list sets its rows 25 in from the canvas's left.
+local INDENT = 25
+-- After Bosses (5) and World Chatter (5.5), before Developer (6) and Contribute (7).
+local ORDER = 5.7
+
+local function Get(key) return function() return PL.settings[key] end end
+local function Set(key) return function(value) PL:SetSetting(key, value) end end
+
+function Options:Build(Layout)
+    local UI = ns.UI
+    local words = (type(Spoken.Words) == "function" and Spoken:Words()) or {}
+
+    -- Parentless, with `.name` set, is the shape the Settings API expects.
+    local panel = CreateFrame("Frame")
+    panel.name = "Spoken Playlist"
+    local scroller = Layout.Scroll(panel)
+    local content = scroller.child
+    local layout = Layout.New(content, INDENT, -16)
+    local function refresh() layout:Refresh() end
+
+    layout:Intro(PL.MEDIA .. "Logo", "Playlist")
+
+    layout:Section("Window")
+    layout:Button("Open the playlist", 200, function() PL:Show() end,
+        "Also /spl, the minimap button, or the Playlist button on Spoken's player.")
+    if UI and UI.THEMES and UI.THEME_ORDER then
+        layout:Dropdown("Look", "How the playlist window is drawn.", UI.THEME_ORDER,
+            function() return UI.theme or UI:UseTheme(PL.settings.theme) end, Set("theme"), nil,
+            function(key) return UI.THEMES[key] and UI.THEMES[key].name or tostring(key) end)
+    end
+    layout:Checkbox("Minimap button", "Left-click shows or hides the playlist; right-click opens these settings.",
+        Get("minimapButton"), Set("minimapButton"))
+    layout:Checkbox("Button on Spoken's player",
+        "Adds a Playlist button to Spoken's player: in the row under the subtitles, or beside the line in Spoken's windows.",
+        Get("spokenButton"), Set("spokenButton"))
+
+    layout:Section("History")
+    local keep = layout:Slider("Lines to keep", PL.MAX_MIN, PL.MAX_MAX, 10,
+        function()
+            local n = tonumber(PL.settings.maxLines) or 100
+            return math.max(PL.MAX_MIN, math.min(PL.MAX_MAX, n))
+        end,
+        Set("maxLines"), nil,
+        Layout.Number or function(value) return tostring(math.floor(value + 0.5)) end,
+        "When the list is full, the oldest lines are removed first.")
+    layout:Checkbox("No limit",
+        "Keep every line. They are saved with your settings, so a very long list makes logging in a little slower.",
+        Get("unlimited"), Set("unlimited"), refresh)
+    if keep then layout:Requires(keep, function() return not PL.settings.unlimited end, "No limit is on.") end
+    layout:Checkbox("Add new lines at the top", "Off: new lines go to the bottom, like a playlist.",
+        Get("newestOnTop"), Set("newestOnTop"))
+    layout:Checkbox("Keep one copy of a repeated line",
+        "Hearing a line again moves it to the newest place instead of adding it twice.",
+        Get("replaceRepeats"), Set("replaceRepeats"))
+    layout:Checkbox("Scroll to new lines", nil, Get("followNew"), Set("followNew"))
+
+    local parts = PL:SpokenParts()
+    if #parts > 0 then
+        layout:Section("Keep lines from")
+        for _, part in ipairs(parts) do
+            local key = part.key
+            layout:Checkbox(part.title, nil,
+                function() return not PL.settings.ignore[key] end,
+                function(value)
+                    PL.settings.ignore[key] = (not value) and true or nil
+                    PL:Changed("settings", "ignore")
+                end)
+        end
+    end
+
+    layout:Section("Playlist")
+    layout:Button("Clear the playlist", 200, function()
+        Layout.Confirm("Remove every line from your Spoken playlist?", "Clear", words.CANCEL or CANCEL or "Cancel",
+            function() PL:Clear() end)
+    end)
+
+    layout:Defaults(function()
+        Layout.Confirm("Put the Playlist settings back to their defaults? Your lines are kept.",
+            words.MODULE_RESET or "Reset", words.CANCEL or CANCEL or "Cancel",
+            function()
+                PL:ResetSettings()
+                layout:Refresh()
+            end)
+    end)
+
+    layout:Refresh()
+    -- Drawn again each time it is opened: the window's own settings change the same values.
+    content:SetScript("OnShow", refresh)
+    scroller:SetContentHeight(layout:Height() + 40)
+
+    self.panel, self.layout = panel, layout
+    self.page = Spoken:AddSettingsPage(panel, "Playlist", ORDER, layout, scroller)
+end
+
+--- Build the page, once, if this Spoken can take one. Returns whether there is a page.
+function Options:Setup()
+    if self.page then return true end
+    if self.tried then return false end
+    self.tried = true
+    local Layout = rawget(_G, "SpokenLayout")
+    if type(Layout) ~= "table" or type(Layout.Scroll) ~= "function" or type(Layout.New) ~= "function"
+        or type(Layout.Confirm) ~= "function"
+        or type(_G.Spoken) ~= "table" or type(Spoken.AddSettingsPage) ~= "function" then
+        return false
+    end
+    local ok, err = pcall(self.Build, self, Layout)
+    if not ok then
+        self.page, self.error = nil, err
+        return false
+    end
+    return self.page ~= nil
+end
+
+--- Open the page. False where there is none or the game would not open it (then the caller
+--- shows the settings in the playlist window instead).
+function Options:Open()
+    local page = self.page
+    if type(page) ~= "table" or type(page.Open) ~= "function" then return false end
+    local ok, opened = pcall(page.Open)
+    return ok and opened and true or false
+end

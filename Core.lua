@@ -248,6 +248,26 @@ function PL:SetSetting(key, value)
     self:Changed("settings", key)
 end
 
+--- Every setting back to its default. The lines are kept (fewer, if the limit is now lower).
+function PL:ResetSettings()
+    for key, value in pairs(DEFAULTS) do
+        self.settings[key] = Copy(value)
+    end
+    if self:Trim() then self:Changed("trimmed") end
+    self:UpdateMinimapButton()
+    self:RefreshSubtitleButton()
+    self:Changed("settings", "theme")
+    self:Changed("settings")
+end
+
+--- The settings: the Playlist tab on Spoken's page in the game's options where there is one,
+--- the panel inside the playlist window otherwise.
+function PL:OpenSettings()
+    if ns.Options and ns.Options:Open() then return end
+    self:Show()
+    if ns.UI then ns.UI:ShowSettings(true) end
+end
+
 --------------------------------------------------------------------------------
 -- Playback
 --------------------------------------------------------------------------------
@@ -610,8 +630,7 @@ function PL:SetupMinimapButton()
         icon = self.MEDIA .. "Logo",
         OnClick = function(_, mouseButton)
             if mouseButton == "RightButton" then
-                PL:Show()
-                if ns.UI then ns.UI:ShowSettings(true) end
+                PL:OpenSettings()
             else
                 PL:Toggle()
             end
@@ -693,7 +712,7 @@ SlashCmdList.SPOKENPLAYLIST = function(msg)
     elseif cmd == "clear" then
         PL:Clear(); Say("cleared.")
     elseif cmd == "options" or cmd == "settings" then
-        PL:Show(); if ns.UI then ns.UI:ShowSettings(true) end
+        PL:OpenSettings()
     elseif cmd == "reset" then
         if ns.UI then ns.UI:ResetPosition() end
     elseif cmd == "minimap" then
@@ -706,7 +725,14 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(self, event, name)
+    if event == "PLAYER_LOGIN" then
+        -- Every add-on has loaded, so every part of Spoken is there to list on the page, and it
+        -- is still before Spoken registers the parts' pages together on entering the world.
+        if PL.db and ns.Options then ns.Options:Setup() end
+        return
+    end
     if name ~= ADDON then return end
     self:UnregisterEvent("ADDON_LOADED")
     PL:InitDB()

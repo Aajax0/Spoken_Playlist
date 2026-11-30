@@ -61,7 +61,12 @@ the list a second time.
 resuming starts it again from the beginning. (If the voice pack stores the line as sentences,
 it resumes from the current sentence.) Spoken has the same limitation.
 
-## Settings (the gear icon)
+## Settings
+
+The settings are a **Playlist** tab on Spoken's own page: Game Menu → Options → AddOns → Spoken →
+Playlist. The gear icon on the playlist window, right-clicking the minimap button and
+`/spl options` all open it. (With a version of Spoken that cannot take the tab, the gear opens the
+same settings inside the playlist window instead.)
 
 - **Look:** how the window is drawn. **Spoken** (dark, purple), **Blizzard** (the default UI's
   gold and dialog border), **Slate** (neutral grey, to sit beside ElvUI or EllesmereUI) or
