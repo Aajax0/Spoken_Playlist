@@ -68,9 +68,10 @@ Playlist. The gear icon on the playlist window, right-clicking the minimap butto
 `/spl options` all open it. (With a version of Spoken that cannot take the tab, the gear opens the
 same settings inside the playlist window instead.)
 
-- **Look:** how the window is drawn. **Spoken** (dark, purple), **Blizzard** (the default UI's
-  gold and dialog border), **Slate** (neutral grey, to sit beside ElvUI or EllesmereUI) or
-  **Parchment** (light, like a quest page). It changes at once.
+- **Look:** how the window is drawn. **Spoken** (the default: parchment in a bronze border, like
+  Spoken's own small window), **Blizzard** (the default UI's gold and dialog border), **Slate**
+  (neutral grey, to sit beside ElvUI or EllesmereUI) or **Violet** (dark and flat, in the purple
+  of Spoken's name). It changes at once.
 - **Lines to keep:** 10–1000, or **No limit**. When the list is full, the oldest lines are removed first.
 - **Add new lines at the top:** off by default, so new lines go to the bottom like a playlist.
 - **Keep one copy of a repeated line:** hearing a line again moves it to the newest place instead of adding a duplicate.

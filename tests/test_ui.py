@@ -50,7 +50,7 @@ local function Obj(kind, name, parent)
     function m.GetValue(self) return rawget(self, "value") or 0 end
     function m.SetValue(self, v) self.value = v; if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v) end end
     function m.GetVerticalScroll() return 0 end
-    function m.CreateTexture(self) return Obj("Texture", nil, self) end
+    function m.CreateTexture(self) local t = Obj("Texture", nil, self); self.lastTexture = t; return t end
     function m.CreateFontString(self) return Obj("FontString", nil, self) end
     function m.GetThumbTexture(self) if not rawget(self, "thumbTex") then self.thumbTex = Obj("Texture", nil, self) end; return rawget(self, "thumbTex") end
     local function colour(self, r, g, b, a)
@@ -58,6 +58,8 @@ local function Obj(kind, name, parent)
         self.colour = { r, g, b, a }
     end
     m.SetColorTexture, m.SetVertexColor, m.SetTextColor, m.SetBackdropColor, m.SetShadowColor = colour, colour, colour, colour, colour
+    function m.SetBackdropBorderColor(self, r, g, b) self.edgeColour = { r, g, b } end
+    function m.SetTexture(self, path) self.texture = path; return TEXTURE_LOADS end
     if kind == "Backdrop" then function m.SetBackdrop(self, t) self.backdrop = t end end
     return setmetatable(o, { __index = function(t, k)
         if m[k] then return m[k] end
@@ -70,6 +72,7 @@ BackdropTemplateMixin = {}
 local named = {}
 function CreateFrame(kind, name, parent, template)
     local f = Obj(template == "BackdropTemplate" and "Backdrop" or kind, name, parent or UIParent)
+    if template == "BackdropTemplate" then LAST_BACKDROP = f end
     f.SetMinResize = function() end
     if name then _G[name] = f; named[#named+1] = f end
     return f
@@ -147,6 +150,29 @@ local realCreate = CreateFrame
 PL:InitDB(); PL:Connect(); UI:Init()
 check("window built", UI.frame ~= nil and _G.SpokenPlaylistFrame == UI.frame)
 check("default look is spoken", UI.theme == "spoken" and PL.settings.theme == "spoken")
+do
+    local edge = LAST_BACKDROP
+    local bd = edge and rawget(edge, "backdrop")
+    local paper = edge and rawget(edge, "lastTexture")
+    check("spoken look: dialog border at 24, in bronze, like the small window Spoken has",
+        bd and bd.edgeSize == 24 and bd.insets.left == 7 and bd.edgeFile:find("UI%-DialogBox%-Border")
+        and edge.edgeColour and edge.edgeColour[1] == 0.95 and edge.edgeColour[3] == 0.35)
+    check("spoken look: the parchment Spoken ships, over a plain paper colour",
+        paper and paper.texture == [[Interface\AddOns\Spoken\Textures\MinimalParchment]] and paper:IsShown()
+        and edge.colour and edge.colour[1] == 0.737)
+    check("spoken look: dark ink, no text shadow", UI.THEMES.spoken.light == true and UI.THEMES.spoken.text[1] == 0.19)
+    -- the paper file gone from a later Spoken: the plain colour is left, nothing else
+    TEXTURE_LOADS = false
+    UI:Rebuild()
+    local gone = rawget(LAST_BACKDROP, "lastTexture")
+    check("spoken look: a missing paper file is hidden, not drawn broken", gone and gone:IsShown() == false)
+    TEXTURE_LOADS = nil
+    UI:Rebuild()
+    -- a look saved by an older version
+    PL.settings.theme = "parchment"; UI:Rebuild()
+    check("a look that no longer exists becomes the default, and is saved as it",
+        UI.theme == "spoken" and PL.settings.theme == "spoken")
+end
 
 -- the button in the subtitle's row
 local sub = SpokenEnv.Subtitle
@@ -211,7 +237,7 @@ end
 Exercise("spoken")
 
 check("four looks offered", #UI.THEME_ORDER == 4 and #UI.themeChecks == 4)
-for _, key in ipairs({ "blizzard", "slate", "parchment", "spoken" }) do
+for _, key in ipairs({ "blizzard", "slate", "violet", "spoken" }) do
     local before = UI.frame
     UI:ShowSettings(true)
     local ok, err = pcall(PL.SetSetting, PL, "theme", key)
@@ -315,8 +341,8 @@ end
 
 local look = byLabel["Look"]
 check("look: the four looks, named", #look.values == 4 and look.describe("blizzard") == "Blizzard" and look.read() == "spoken")
-look.write("parchment")
-check("look: picked on Spoken's page, the window follows", UI.theme == "parchment" and look.read() == "parchment")
+look.write("violet")
+check("look: picked on Spoken's page, the window follows", UI.theme == "violet" and look.read() == "violet")
 
 local keep = byLabel["Lines to keep"]
 keep.write(50)

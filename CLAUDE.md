@@ -10,7 +10,7 @@ reorder, trim and remove from.
 - **Target game:** WoW: Forever, Interface `16001`. Classic Era `11509` and TBC Anniversary `20506`
   are also listed in the TOC because Spoken supports them, but Forever is the one that matters.
 - **Owner:** Aajax (the user), who plays WoW: Forever with Spoken installed.
-- **Status:** v1.3.0. 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
+- **Status:** v1.3.1 (1.3.1 made the Spoken-matching look the default). 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
   looks and the subtitle-row button; 1.3.0 the settings tab on Spoken's page. The user has loaded
   it in game (recording works, and the 1.1.0 button did not show because their Spoken uses the
   subtitle style). **The looks, the subtitle button and the settings tab have only been checked by
@@ -113,7 +113,9 @@ it before changing any integration code.**
    (default false: new lines go to the bottom), `replaceRepeats` (default true: same key + source +
    path keeps only the newest copy), `followNew`, and `ignore[sourceKey]`.
 6. **Window layout and behavior:**
-   - Dark flat panel with a 1px border and Spoken's purple accent `#b48cff` (`PL.ACCENT`).
+   - How it is drawn depends on the look (decision 11). The default look copies Spoken's own
+     small window. The purple `#b48cff` is only the colour of Spoken's *name* in titles and chat;
+     the user pointed out Spoken's UI is not purple, so do not treat it as Spoken's UI colour.
    - The list is virtualized: a fixed pool of 44px rows, a mouse-wheel offset, and a thin custom
      slider. It has to stay fast with an unlimited list.
    - Drag to reorder is done by hand: `OnDragStart`, then an `OnUpdate` on the list that tracks the
@@ -149,7 +151,12 @@ it before changing any integration code.**
       everything is type-checked and pcall'd, and an error lands in `PL.subtitleError`. The row
       only shows while the pointer is over the subtitle.
 11. **Looks** (setting `theme`, `UI.THEMES` / `UI.THEME_ORDER` at the top of UI.lua): `spoken`
-    (default), `blizzard`, `slate`, `parchment`. A look is a table of colours plus `frame`
+    (default), `blizzard`, `slate`, `violet` (the original dark purple look). `spoken` copies
+    Spoken's small window from `UI/MinimalPlayer.lua` in Spoken: `UI-DialogBox-Border` at edge
+    size 24 / inset 7 tinted bronze `{.95,.68,.35}`, ink `{.19,.17,.13}`, tail `{.50,.36,.24}`,
+    highlight `#9c1a1a`, and Spoken's own `Textures\MinimalParchment` read from Spoken's folder
+    (a plain paper colour shows if that file goes). A saved look that no longer exists is replaced
+    by the default in `UI:Init`. A look is a table of colours plus `frame`
     (`"dialog"` draws the default UI's dialog border on a backdrop frame that reaches 11px past the
     window; otherwise a flat 1px border) and `light` (flips the white hover/separator washes to
     black through `Ink()` and drops text shadows). `UI:UseTheme` copies the look into the shared

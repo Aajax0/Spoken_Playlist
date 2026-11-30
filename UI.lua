@@ -32,11 +32,27 @@ local TIP_TEXT, TIP_DIM, TIP_FAINT = { 0.93, 0.91, 0.97 }, { 0.62, 0.60, 0.68 },
 --------------------------------------------------------------------------------
 
 -- A look is colours plus how the window's edge is drawn: `frame = "dialog"` wears the default
--- UI's dialog border, anything else a flat 1px line in `border`. `light` flips the washes above
--- and drops the text shadow. To add a look, add a table here and its key to THEME_ORDER.
+-- UI's dialog border (`edgeSize`, `edgeInset`, tinted `edgeColor`, over a `paper` texture where
+-- given), anything else a flat 1px line in `border`. `light` flips the washes above and drops
+-- the text shadow. To add a look, add a table here and its key to THEME_ORDER.
 local THEMES = {
+    -- Spoken's own small window, as it comes on Forever (Spoken's UI/MinimalPlayer.lua): the
+    -- dialog border at 24 in the bronze of Bronze Border, Spoken's parchment inside it, dark ink
+    -- with no shadow, and the dark red its transcript marks the spoken word in. The paper is
+    -- Spoken's own file, read from its folder (we depend on Spoken); `bg` is the paper's average
+    -- colour, drawn under it and seen alone if a Spoken update moves the file.
     spoken = {
-        name = "Spoken", about = "Dark and flat, with Spoken's purple.",
+        name = "Spoken", about = "Like Spoken's own window: parchment in a bronze border.",
+        light = true,
+        accent = { 0.61, 0.10, 0.10 }, hi = { 0.61, 0.10, 0.10 },
+        text = { 0.19, 0.17, 0.13 }, dim = { 0.36, 0.28, 0.19 }, faint = { 0.50, 0.36, 0.24 },
+        bg = { 0.737, 0.588, 0.380, 1 }, panel = { 0.30, 0.20, 0.08, 0.10 },
+        border = { 0.30, 0.20, 0.10, 0.6 }, tip = { 1.0, 0.82, 0.0 },
+        frame = "dialog", edgeSize = 24, edgeInset = 7, edgeColor = { 0.95, 0.68, 0.35 },
+        paper = [[Interface\AddOns\Spoken\Textures\MinimalParchment]],
+    },
+    violet = {
+        name = "Violet", about = "Dark and flat, in the purple of Spoken's name.",
         accent = { 0.706, 0.549, 1.0 }, hi = { 0.784, 0.678, 1.0 },
         text = { 0.93, 0.91, 0.97 }, dim = { 0.62, 0.60, 0.68 }, faint = { 0.45, 0.43, 0.50 },
         bg = { 0.067, 0.063, 0.086, 0.97 }, panel = { 0.098, 0.090, 0.128, 1 },
@@ -56,16 +72,8 @@ local THEMES = {
         bg = { 0.07, 0.07, 0.07, 0.96 }, panel = { 0.11, 0.11, 0.11, 1 },
         border = { 0, 0, 0, 1 },
     },
-    parchment = {
-        name = "Parchment", about = "Light, like a quest page: brown ink on paper.",
-        light = true,
-        accent = { 0.50, 0.16, 0.08 }, hi = { 0.62, 0.14, 0.06 },
-        text = { 0.20, 0.13, 0.07 }, dim = { 0.38, 0.29, 0.19 }, faint = { 0.52, 0.43, 0.31 },
-        bg = { 0.87, 0.80, 0.66, 0.98 }, panel = { 0.80, 0.72, 0.57, 1 },
-        border = { 0.30, 0.20, 0.10, 0.6 }, tip = { 1.0, 0.82, 0.0 },
-    },
 }
-local THEME_ORDER = { "spoken", "blizzard", "slate", "parchment" }
+local THEME_ORDER = { "spoken", "blizzard", "slate", "violet" }
 UI.THEMES, UI.THEME_ORDER = THEMES, THEME_ORDER
 local T = THEMES.spoken
 
@@ -276,23 +284,31 @@ end
 
 -- The default UI's dialog border, on a frame of its own that reaches past the window's edge so
 -- the border wraps the window instead of covering its corners.
-local DIALOG_EDGE = 11
 local function DialogFrame(f)
     if not f.SetBackdrop and not BackdropTemplateMixin then return nil end
     local ok, edge = pcall(CreateFrame, "Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
     if not ok or not edge or not edge.SetBackdrop then return nil end
-    edge:SetPoint("TOPLEFT", -DIALOG_EDGE, DIALOG_EDGE)
-    edge:SetPoint("BOTTOMRIGHT", DIALOG_EDGE, -DIALOG_EDGE)
+    local inset = T.edgeInset or 11
+    edge:SetPoint("TOPLEFT", -inset, inset)
+    edge:SetPoint("BOTTOMRIGHT", inset, -inset)
     -- Under the title bar, the list and the footer, which are the window's other children.
     edge:SetFrameLevel(f:GetFrameLevel())
     edge:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-        edgeSize = 32,
-        insets = { left = DIALOG_EDGE, right = DIALOG_EDGE, top = DIALOG_EDGE, bottom = DIALOG_EDGE },
+        edgeSize = T.edgeSize or 32,
+        insets = { left = inset, right = inset, top = inset, bottom = inset },
     })
     edge:SetBackdropColor(unpack(T.bg))
-    return edge
+    if T.edgeColor and edge.SetBackdropBorderColor then edge:SetBackdropBorderColor(unpack(T.edgeColor)) end
+    if T.paper then
+        -- Over the plain colour, which is what shows if the file is not there to draw.
+        local paper = edge:CreateTexture(nil, "BACKGROUND", nil, 1)
+        paper:SetPoint("TOPLEFT", inset, -inset)
+        paper:SetPoint("BOTTOMRIGHT", -inset, inset)
+        if paper:SetTexture(T.paper) == false then paper:Hide() end
+    end
+    return edge, inset
 end
 
 function UI:Init()
@@ -301,7 +317,8 @@ function UI:Init()
     local saved = PL.db.window
     self.offset = self.offset or 0
     self.rows = {}
-    self:UseTheme(PL.settings.theme)
+    -- Written back: a look this version no longer has becomes the default one.
+    PL.settings.theme = self:UseTheme(PL.settings.theme)
 
     local f = CreateFrame("Frame", "SpokenPlaylistFrame", UIParent)
     self.frame = f
@@ -320,10 +337,11 @@ function UI:Init()
         tinsert(UISpecialFrames, f:GetName())
     end
 
-    local edge = T.frame == "dialog" and DialogFrame(f) or nil
+    local edge, inset
+    if T.frame == "dialog" then edge, inset = DialogFrame(f) end
     if edge then
         -- The border is part of the window: keep it on screen too.
-        f:SetClampRectInsets(-DIALOG_EDGE, DIALOG_EDGE, DIALOG_EDGE, -DIALOG_EDGE)
+        f:SetClampRectInsets(-inset, inset, inset, -inset)
     else
         local bg = Fill(f, "BACKGROUND", unpack(T.bg))
         bg:SetAllPoints()
