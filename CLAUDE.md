@@ -52,8 +52,9 @@ either. The repo root is the add-on folder; non-add-on files (`tools/`, `tests/`
 excluded from `-Copy` by the lists at the top of the script.
 
 **Icon atlas order** (index = row * 8 + column), from `ICONS` in UI.lua: `play 0, pause 1, stop 2,
-close 3, gear 4, up 5, down 6, grip 7, wave 8, resize 9, trash 10, playall 11, right 12, folder 13`
-(12 is the down chevron turned a quarter; 13 a folder outline; 14-15 are free). The TGAs are 32-bit
+close 3, gear 4, up 5, down 6, grip 7, wave 8, resize 9, trash 10, playall 11, right 12, folder 13, left 14`
+(12 is the down chevron turned a quarter; 13 a folder outline; 14 the right chevron turned round,
+the back arrow; 15 is free). The TGAs are 32-bit
 uncompressed with a bottom-left origin (descriptor `0x08`). They were generated with a PIL script.
 If you add icons, keep the atlas size a power of two and the same TGA format.
 
@@ -200,11 +201,24 @@ it before changing any integration code.**
     - Folders are not stored: `PL:Folders()` groups `PL.entries` by `PL:FolderKey(entry)`, ordered
       by each folder's newest id (newest last, or first with `newestOnTop`). `PL.entries` stays one
       flat list, so trimming, ids and saved data are unchanged.
-    - Open/closed is `SpokenPlaylistDB.open[key]`; never toggled (nil) means open only while it is
-      the current zone. `ZONE_CHANGED_NEW_AREA` fires `Changed("folders")`.
-    - `PL:View()` flattens to `{kind="folder"|"line"}` items; the window renders the view (rows
-      switch parts with `Wear`) and caches it in `UI.view`, cleared by `UI:Dirty()` on every
-      non-playback change, so scrolling does not rebuild it.
+    - **Each zone is a playlist of its own, a page** (the user found folders that expand in place
+      unclear: no way to tell where you are, no way back). `UI.folder` is the zone shown, nil for
+      the zone list. `PL:View(folderKey)`: nil -> `{kind="folder"}` rows only; a key -> that
+      zone's lines only. Zone rows: icon, name, facts ("8 lines · you are here · playing"),
+      play button, a right arrow; click opens (`UI:OpenFolder`), Shift-click plays, right-click
+      removes. The bar under the player (`UI:BuildCrumb`/`UpdateCrumb`, shown whenever folders
+      are on) says "Zones" or the zone, with a back arrow (`UI:ShowZones`). The view is cached in
+      `UI.view`, cleared by `UI:Dirty()` on every non-playback change.
+    - **New lines switch the list to their zone** (with `followNew`, labelled "Follow new lines";
+      the user asked for this so a new line is always playable). If that leaves another open zone,
+      `UI.returnTo` keeps it and the bar shows "Back to <zone>" (`UI:Return`). Navigating by hand
+      clears it. A double-click guard (`UI.openedAt`) stops the second click of opening a zone
+      from playing the line that lands under the pointer.
+    - **What is playing is named** (the user asked): `PL.playing` is set by every play (a zone's
+      key, `PL.ALL_ZONES`, or nil with folders off); `PL:PlayingPlaylist()` returns it while a
+      replay is on. The player strip prefixes the playlist's name; the zone row is highlighted.
+      The play-all button plays what is shown (`UI:PlayAll`): the selected line onward, the open
+      zone, or every zone on the zone list.
     - Lines move only within their folder: `PL:Neighbour` for up/down, and drag clamps the drop to
       the folder's view range and maps it back to a global `PL:Move`.
     - `PL:PlayFolder(key)`, and `PL:PlayFrom(id)` stops at the end of the line's folder when

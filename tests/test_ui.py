@@ -375,7 +375,7 @@ check("page built on Spoken's settings " .. tostring(Options.error or ""), Optio
 check("a tab named Playlist, after Bosses and before Developer", page.name == "Playlist" and page.order > 5.5 and page.order < 6
     and page.panel.name == "Spoken Playlist" and contentHeight == 540)
 local wanted = { "Look", "Background opacity", "Minimap button", "Button on Spoken's player", "Lines to keep", "No limit",
-    "Add new lines at the top", "Keep one copy of a repeated line", "Scroll to new lines", "Quests",
+    "Add new lines at the top", "Keep one copy of a repeated line", "Follow new lines", "Quests",
     "Open the playlist", "Clear the playlist" }
 local missing = {}
 for _, label in ipairs(wanted) do if not byLabel[label] then missing[#missing + 1] = label end end
@@ -383,7 +383,7 @@ check("every setting has a row " .. table.concat(missing, ", "), #missing == 0)
 
 for label, key in pairs({ ["Minimap button"] = "minimapButton", ["Button on Spoken's player"] = "spokenButton",
     ["No limit"] = "unlimited", ["Add new lines at the top"] = "newestOnTop",
-    ["Keep one copy of a repeated line"] = "replaceRepeats", ["Scroll to new lines"] = "followNew" }) do
+    ["Keep one copy of a repeated line"] = "replaceRepeats", ["Follow new lines"] = "followNew" }) do
     local r = byLabel[label]
     local before = PL.settings[key]
     r.write(not before)
@@ -489,7 +489,6 @@ PL:Clear()
 -- a line kept before zones were noted
 PL.entries[1] = { id = 900, key = "old", path = "old", length = 2, header = "Old NPC" }
 PL.db.nextId = 1000
-wipe(PL.db.open)
 
 local ZONE, SUBZONE = "Elwynn Forest", "Goldshire"
 function GetRealZoneText() return ZONE end
@@ -534,67 +533,103 @@ check("folders: newest first when new lines go at the top", PL:Folders()[1].key 
 PL.settings.newestOnTop = false
 
 ZONE = "Westfall"
-check("folders: only the zone you are in starts open", PL:IsOpen("Westfall") and not PL:IsOpen("Elwynn Forest")
-    and not PL:IsOpen(PL.NO_ZONE))
+UI:ShowZones()
 local view = PL:View()
 local kinds = {}
-for i, item in ipairs(view) do kinds[i] = item.kind == "folder" and ("[" .. item.folder.name .. "]") or item.entry.id end
-check("folders: the view lists folders, with the open one's lines: " .. table.concat(kinds, " "),
-    #view == 6 and view[4].kind == "line" and view[5].kind == "line" and view[3].folder.key == "Westfall")
+for i, item in ipairs(view) do kinds[i] = item.kind == "folder" and item.folder.name or item.entry.id end
+check("zones: the zone list holds one row per zone and no lines: " .. table.concat(kinds, ", "),
+    #view == 4 and view[1].kind == "folder" and view[4].kind == "folder")
+local wv = PL:View("Westfall")
+check("zones: a zone's playlist holds only its own lines", #wv == 2 and wv[1].entry == e2 and wv[2].entry == e4
+    and wv[1].folder == "Westfall")
 
--- moving inside a folder: Westfall's lines are e2 and e4, with Elwynn's e3 between them in the list
+-- moving inside a zone: Westfall's lines are e2 and e4, with Elwynn's e3 between them in the list
 PL:MoveBy(e4.id, -1)
 local w = PL:FolderEntries("Westfall")
-check("folders: moving up passes over other zones' lines, to the folder's previous line",
+check("zones: moving up passes over other zones' lines, to the zone's previous line",
     w[1] == e4 and w[2] == e2)
-check("folders: the first line of a folder cannot move up", PL:Neighbour(PL:IndexOf(e4.id), -1) == nil)
+check("zones: the first line of a zone cannot move up", PL:Neighbour(PL:IndexOf(e4.id), -1) == nil)
 PL:MoveBy(e4.id, 1)
 w = PL:FolderEntries("Westfall")
-check("folders: and back down", w[1] == e2 and w[2] == e4)
+check("zones: and back down", w[1] == e2 and w[2] == e4)
 
--- playing
+-- playing, and knowing what plays
 PL:PlayFolder("Elwynn Forest")
-check("folders: play a zone from anywhere: its lines, in order", played[#played] == e1.id
+NOW = { playlistId = e1.id, present = { header = "NPC 1" }, source = sources.playlist }
+check("zones: play a zone from anywhere: its lines, in order", played[#played] == e1.id
     and #queued == 1 and queued[1] == e3.id)
+check("zones: the zone being played is known", PL:PlayingPlaylist() == "Elwynn Forest")
 PL:PlayFrom(e2.id)
-check("folders: play from a line stops at the end of its folder", played[#played] == e2.id
-    and #queued == 1 and queued[1] == e4.id)
+check("zones: play from a line stops at the end of its zone", played[#played] == e2.id
+    and #queued == 1 and queued[1] == e4.id and PL:PlayingPlaylist() == "Westfall")
+PL:PlayFrom(nil)
+local key, name = PL:PlayingPlaylist()
+check("zones: every zone at once is the All zones playlist", key == PL.ALL_ZONES and name == "All zones")
+PL:Play(e3.id)
+check("zones: playing one line plays from its zone", PL:PlayingPlaylist() == "Elwynn Forest")
+NOW = nil
+check("zones: nothing of ours playing, no playlist", PL:PlayingPlaylist() == nil)
 
 -- the window
 PL.settings.theme = "spoken"; UI:Rebuild()
 UI.frame:Show(); UI:ShowSettings(false)
-UI:Dirty(); UI:Refresh()
-local folderRow, lineRow
-for _, row in ipairs(UI.rows) do
-    if row:IsShown() and row.kind == "folder" and row.folderKey == "Elwynn Forest" then folderRow = row end
-    if row:IsShown() and row.kind == "line" and row.entryId == e2.id then lineRow = row end
+UI:ShowZones()
+local function RowFor(test)
+    for _, row in ipairs(UI.rows) do if row:IsShown() and test(row) then return row end end
 end
-check("folders: a row for each folder, a closed one's lines not shown", folderRow ~= nil
-    and lineRow ~= nil and lineRow.indent > 0)
-local hereRow
-for _, row in ipairs(UI.rows) do if row.kind == "folder" and row.folderKey == "Westfall" then hereRow = row end end
-check("folders: the zone you are in says so", hereRow and hereRow.sub:GetText():find("you are here", 1, true))
-check("folders: a folder row shows its folder parts, not a line's",
+local function ZoneRow(k) return RowFor(function(r) return r.kind == "folder" and r.folderKey == k end) end
+local function LineRow(id) return RowFor(function(r) return r.kind == "line" and r.entryId == id end) end
+
+local folderRow = ZoneRow("Elwynn Forest")
+check("zones: the list starts as the zone list, a row per zone, no lines", folderRow ~= nil and LineRow(e1.id) == nil)
+check("zones: the bar says it is the zone list, with no back button", UI.crumb:IsShown()
+    and UI.crumbTitle:GetText() == "Zones" and not UI.crumbBack:IsShown() and UI.crumbInfo:GetText():find("4 zones", 1, true))
+check("zones: the zone you are in says so", ZoneRow("Westfall").sub:GetText():find("you are here", 1, true))
+check("zones: a zone row has its icon, play button and an arrow, not a line's parts",
     folderRow.chevron:IsShown() and folderRow.folderIcon:IsShown() and folderRow.folderPlay:IsShown()
     and not folderRow.play:IsShown() and not folderRow.time:IsShown())
+check("zones: the hint says to click a zone", UI.hint:GetText():find("zone", 1, true))
 
+played = {}
 folderRow.scripts.OnClick(folderRow, "LeftButton")
-check("folders: clicking a folder opens it, and the choice is saved", PL.db.open["Elwynn Forest"] == true
-    and UI:ViewIndexOf(e1.id) ~= nil and UI:View()[UI:ViewIndexOf(e1.id)].kind == "line")
+local lineRow = LineRow(e1.id)
+check("zones: clicking a zone opens its playlist: only its lines", UI.folder == "Elwynn Forest"
+    and lineRow ~= nil and LineRow(e2.id) == nil and ZoneRow("Westfall") == nil)
+check("zones: the bar names the zone and has a back button", UI.crumbTitle:GetText() == "Elwynn Forest"
+    and UI.crumbBack:IsShown() and UI.crumbInfo:GetText():find("2 lines", 1, true))
+lineRow.scripts.OnDoubleClick(lineRow)
+check("zones: the second click of a quick double-click on a zone does not play the line under it", #played == 0)
+PL.selected = nil
+check("zones: the play-all button plays the zone shown", UI:PlayAllTip() == "Play this zone")
+PL.selected = e1.id
+check("zones: or from the line selected in it", UI:PlayAllTip() == "Play from the selected line")
+PL.selected = nil
+UI.crumbBack.scripts.OnClick(UI.crumbBack)
+check("zones: the back button returns to the zone list", UI.folder == nil and ZoneRow("Elwynn Forest") ~= nil)
+check("zones: on the zone list, play-all plays every zone", UI:PlayAllTip() == "Play every zone")
+
 local popup
 StaticPopup_Show = function(name, a, b, data) popup = { name = name, a = a, b = b, data = data } end
-for _, row in ipairs(UI.rows) do if row.kind == "folder" and row.folderKey == "Elwynn Forest" then folderRow = row end end
+folderRow = ZoneRow("Elwynn Forest")
 folderRow.scripts.OnClick(folderRow, "RightButton")
-check("folders: right-click asks before removing a zone's lines",
+check("zones: right-click asks before removing a zone's lines",
     popup and popup.name == "SPOKENPLAYLIST_REMOVE_FOLDER" and popup.a == "2 lines" and popup.data == "Elwynn Forest"
     and PL:FolderEntries("Elwynn Forest")[1] ~= nil)
 IsShiftKeyDown = function() return true end
 played = {}
 folderRow.scripts.OnClick(folderRow, "LeftButton")
-check("folders: shift-click plays the folder", played[1] == e1.id)
+check("zones: shift-click on a zone plays it, staying on the zone list", played[1] == e1.id and UI.folder == nil)
 IsShiftKeyDown = function() return false end
-check("folders: hovering a folder shows its tooltip", pcall(UI.RowTooltip, UI, folderRow))
-check("folders: hovering a line shows where it was heard", pcall(UI.RowTooltip, UI, lineRow))
+
+-- what is playing is said: in the player, and on the zone's row
+NOW = { playlistId = e1.id, present = { header = "NPC 1", label = "Quest 1" }, source = sources.playlist }
+PL:Changed("playback")
+check("zones: the player names the playlist playing", UI.npLabel:GetText():find("Elwynn Forest", 1, true))
+check("zones: the playing zone's row says so", ZoneRow("Elwynn Forest").sub:GetText():find("playing", 1, true)
+    and ZoneRow("Elwynn Forest").bar:IsShown() and not ZoneRow("Westfall").bar:IsShown())
+NOW = nil
+PL:Changed("playback")
+check("zones: a hover on a zone or a line is safe", pcall(UI.RowTooltip, UI, folderRow))
 
 -- The tooltip is short unless asked for: it covered the game.
 do
@@ -602,55 +637,74 @@ do
     local realSetText, realAddLine = GameTooltip.SetText, GameTooltip.AddLine
     GameTooltip.SetText = function(_, text) tip = { text } end
     GameTooltip.AddLine = function(_, text) tip[#tip + 1] = text end
+    UI:OpenFolder("Elwynn Forest")
+    lineRow = LineRow(e1.id)
+    UI:ShowZones()
+    folderRow = ZoneRow("Elwynn Forest")
     check("tooltip: none by default", PL.settings.tooltips == false)
     tip = {}
-    UI:RowTooltip(lineRow)
     UI:RowTooltip(folderRow)
-    check("tooltip: hovering a line or folder shows nothing while tooltips are off", #tip == 0)
+    check("tooltip: hovering a zone shows nothing while tooltips are off", #tip == 0)
     byLabel["Tooltips on lines"].write(true)
     check("tooltip: the setting turns them on, short by default", PL.settings.tooltips == true and PL.settings.fullTooltips == false
         and byLabel["Full text on hover"].applies() == true)
+    UI:RowTooltip(folderRow)
+    check("tooltip: a zone's is its name and count: " .. table.concat(tip, " | "),
+        #tip == 2 and tip[1] == "Elwynn Forest" and tip[2]:find("2 lines", 1, true))
+    UI:OpenFolder("Elwynn Forest")
+    lineRow = LineRow(e1.id)
     UI:RowTooltip(lineRow)
     check("tooltip: a line's is two lines, title then zone · length · when: " .. table.concat(tip, " | "),
         #tip == 2 and tip[1]:find("NPC", 1, true) and tip[2]:find("Elwynn Forest", 1, true) and tip[2]:find("0:03", 1, true))
-    UI:RowTooltip(folderRow)
-    check("tooltip: a folder's is its name and count: " .. table.concat(tip, " | "),
-        #tip == 2 and tip[1] == "Elwynn Forest" and tip[2]:find("2 lines", 1, true))
     PL:SetSetting("fullTooltips", true)
     UI:RowTooltip(lineRow)
-    local full = #tip
-    UI:RowTooltip(folderRow)
-    check("tooltip: Full text on hover brings back the text and the mouse hints", full > 4 and #tip > 2
-        and byLabel["Full text on hover"] ~= nil)
+    check("tooltip: Full text on hover brings back the text and the mouse hints", #tip > 4)
     PL:SetSetting("fullTooltips", false)
     byLabel["Tooltips on lines"].write(false)
-    check("tooltip: Full text on hover is greyed while tooltips are off", byLabel["Full text on hover"].applies() == false)
+    tip = {}
+    UI:RowTooltip(lineRow)
+    check("tooltip: off again, nothing", #tip == 0 and byLabel["Full text on hover"].applies() == false)
     GameTooltip.SetText, GameTooltip.AddLine = realSetText, realAddLine
 end
 
--- dragging stays inside the folder: drag e4 (Westfall) far up, past Elwynn
-for _, row in ipairs(UI.rows) do if row.kind == "line" and row.entryId == e4.id then lineRow = row end end
-UI:BeginDrag(lineRow)
+-- dragging stays inside the zone's playlist
+UI:OpenFolder("Westfall")
+UI:BeginDrag(LineRow(e4.id))
 local d = UI.drag
-check("folders: a drag knows its folder's range", d and d.first and d.last and d.last - d.first == 1)
-d.to = d.first  -- as UpdateDrag clamps a drop above the folder
+check("zones: a drag knows its zone's range", d and d.first == 1 and d.last == 2)
+d.to = d.first
 UI:EndDrag(true)
 w = PL:FolderEntries("Westfall")
-check("folders: dropped at the top of its folder", w[1] == e4 and w[2] == e2)
+check("zones: dropped at the top of its zone", w[1] == e4 and w[2] == e2)
 
--- removing a folder
+-- removing the zone being shown takes the list back to the zone list
+UI:OpenFolder("Elwynn Forest")
 local before = PL:Count()
 StaticPopupDialogs.SPOKENPLAYLIST_REMOVE_FOLDER.OnAccept(nil, "Elwynn Forest")
-check("folders: confirming removes just that zone's lines", PL:Count() == before - 2
-    and #PL:FolderEntries("Elwynn Forest") == 0 and PL.db.open["Elwynn Forest"] == nil)
+check("zones: confirming removes just that zone's lines", PL:Count() == before - 2
+    and #PL:FolderEntries("Elwynn Forest") == 0)
+check("zones: and the list goes back to the zone list", UI.folder == nil and UI.crumbTitle:GetText() == "Zones")
 
--- a new zone: its folder opens, the old one closes
-ZONE = "Duskwood"
+-- a new line takes the list to its zone, with a way back to the zone that was open
+UI:OpenFolder("Westfall")
 local e5 = Hear("Duskwood")
-check("folders: a new zone gets a new folder, open, and the new line in view",
-    PL:IsOpen("Duskwood") and not PL:IsOpen("Westfall"))
-check("folders: the new line is in the window", UI:ViewIndexOf(e5.id) ~= nil
-    and UI:View()[UI:ViewIndexOf(e5.id)].kind == "line")
+check("follow: a new line opens its zone's playlist", UI.folder == "Duskwood" and LineRow(e5.id) ~= nil)
+check("follow: the bar offers the way back to the zone that was open",
+    UI.returnTo == "Westfall" and UI.crumbReturn:IsShown() and UI.crumbReturn.text:GetText() == "Back to Westfall")
+local e6 = Hear("Duskwood")
+check("follow: more lines in the same zone keep the way back", UI.returnTo == "Westfall" and LineRow(e6.id) ~= nil)
+UI.crumbReturn.scripts.OnClick(UI.crumbReturn)
+check("follow: and it goes back", UI.folder == "Westfall" and UI.returnTo == nil and not UI.crumbReturn:IsShown())
+UI:ShowZones()
+local e7 = Hear("Redridge")
+check("follow: from the zone list, a new line opens its zone (the back arrow is the way back)",
+    UI.folder == "Redridge" and UI.returnTo == nil and not UI.crumbReturn:IsShown())
+PL.settings.followNew = false
+UI:OpenFolder("Westfall")
+Hear("Duskwood")
+check("follow: with Follow new lines off, the list stays where it is", UI.folder == "Westfall")
+PL.settings.followNew = true
+UI:ShowZones()
 
 -- off: one list as before
 PL:SetSetting("folders", false)

@@ -95,9 +95,9 @@ function UI:UseTheme(key)
 end
 
 local ICONS = { play = 0, pause = 1, stop = 2, close = 3, gear = 4, up = 5, down = 6, grip = 7,
-    wave = 8, resize = 9, trash = 10, playall = 11, right = 12, folder = 13 }
--- How far a line inside a folder is set in from the folder's own row.
-local FOLDER_INDENT = 10
+    wave = 8, resize = 9, trash = 10, playall = 11, right = 12, folder = 13, left = 14 }
+-- The bar under the player that says which playlist the list shows (folders on).
+local CRUMB_H = 32
 
 --------------------------------------------------------------------------------
 -- Small building blocks
@@ -355,6 +355,7 @@ function UI:Init()
 
     self:BuildTitle()
     self:BuildNowPlaying()
+    self:BuildCrumb()
     self:BuildList()
     self:BuildSettings()
     self:BuildFooter()
@@ -567,12 +568,8 @@ function UI:BuildNowPlaying()
         return PL:IsPaused() and "Resume" or "Pause"
     end, function() PL:TogglePause() end)
     self.pauseBtn:SetPoint("RIGHT", self.stopBtn, "LEFT", -2, 0)
-    self.playAllBtn = IconButton(np, "playall", 28, function()
-        if PL.selected and PL:IndexOf(PL.selected) then
-            return PL:Grouped() and "Play from the selected line to the end of its zone" or "Play from the selected line"
-        end
-        return "Play the whole list"
-    end, function() PL:PlayFrom(PL.selected) end)
+    self.playAllBtn = IconButton(np, "playall", 28, function() return UI:PlayAllTip() end,
+        function() UI:PlayAll() end)
     self.playAllBtn:SetPoint("RIGHT", self.pauseBtn, "LEFT", -2, 0)
     self.playAllBtn:SetTint(A[1], A[2], A[3])
 
@@ -615,6 +612,11 @@ function UI:UpdateNowPlaying()
         self.npHeader:SetText(header or label or "Playing")
         local sub = header and label or (clip.source and clip.source.title) or ""
         if PL:IsPaused() then sub = Hex(A) .. "Paused|r" .. (sub ~= "" and ("  ·  " .. sub) or "") end
+        -- Which playlist this is, with folders on: a zone's, or every zone's.
+        local _, playlistName = PL:PlayingPlaylist()
+        if playlistName and clip.playlistId then
+            sub = Hex(A) .. playlistName .. "|r" .. (sub ~= "" and ("  ·  " .. sub) or "")
+        end
         if not clip.playlistId and PL.source then sub = (sub ~= "" and (sub .. "  ·  ") or "") .. Hex(FAINT) .. "live|r" end
         self.npLabel:SetText(sub)
     else
@@ -645,8 +647,7 @@ function UI:BuildList()
     local f = self.frame
     local list = CreateFrame("Frame", nil, f)
     self.list = list
-    list:SetPoint("TOPLEFT", self.np, "BOTTOMLEFT", 0, 0)
-    list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, FOOT_H)
+    self:PlaceList(false)
     if list.SetClipsChildren then list:SetClipsChildren(true) end
     list:EnableMouseWheel(true)
     list:SetScript("OnMouseWheel", function(_, delta) UI:ScrollTo(UI.offset - delta * 3) end)
@@ -705,13 +706,17 @@ end
 --- What the list shows, top to bottom (PL:View): built again only after the lines, the folders
 --- or a setting change, not on every scroll, so a long list scrolls as fast as before.
 function UI:View()
-    if not self.view then self.view = PL:View() end
+    if not self.view then
+        -- The zone shown may have gone (its lines removed, or folders turned off): the zone list.
+        if not PL:Grouped() or (self.folder and not PL:Folder(self.folder)) then self.folder = nil end
+        self.view = PL:View(self.folder)
+    end
     return self.view
 end
 
 function UI:Dirty() self.view = nil end
 
---- Where line `id` is in the view; for a line in a closed folder, where its folder is.
+--- Where line `id` is in the view; on the zone list, where its zone is.
 function UI:ViewIndexOf(id)
     local entry = PL:Get(id)
     if not entry then return nil end
@@ -801,13 +806,14 @@ function UI:CreateRow()
     -- A folder's own parts, shown instead of a line's when the row stands for a folder.
     row.chevron = row:CreateTexture(nil, "ARTWORK")
     row.chevron:SetSize(12, 12)
-    row.chevron:SetPoint("LEFT", 10, 0)
+    row.chevron:SetPoint("RIGHT", -12, 0)
+    SetIcon(row.chevron, "right")
     row.folderIcon = row:CreateTexture(nil, "ARTWORK")
-    row.folderIcon:SetSize(24, 24)
-    row.folderIcon:SetPoint("LEFT", 26, 0)
-    row.folderPlay = IconButton(row, "playall", 26, "Play every line in this zone",
+    row.folderIcon:SetSize(26, 26)
+    row.folderIcon:SetPoint("LEFT", 12, 0)
+    row.folderPlay = IconButton(row, "playall", 26, "Play this zone",
         function() if row.folderKey then PL:PlayFolder(row.folderKey) end end)
-    row.folderPlay:SetPoint("RIGHT", -10, 0)
+    row.folderPlay:SetPoint("RIGHT", row.chevron, "LEFT", -6, 0)
     row.folderRemove = IconButton(row, "trash", 22, "Remove this zone's lines",
         function() UI:AskRemoveFolder(row.folderKey) end)
     row.folderRemove:SetPoint("RIGHT", row.folderPlay, "LEFT", -2, 0)
@@ -837,7 +843,7 @@ function UI:CreateRow()
             elseif IsShiftKeyDown() then
                 PL:PlayFolder(self.folderKey)
             else
-                PL:ToggleFolder(self.folderKey)
+                UI:OpenFolder(self.folderKey)
             end
             return
         end
@@ -854,9 +860,10 @@ function UI:CreateRow()
         UI:UpdateNowPlaying()
     end)
     row:SetScript("OnDoubleClick", function(self)
-        -- The game sends a quick second click here instead of to OnClick: on a folder it is just
-        -- another click.
-        if self.kind == "folder" then return PL:ToggleFolder(self.folderKey) end
+        -- The game sends a quick second click here instead of to OnClick. The first click on a
+        -- zone opened it, and this row may now hold one of its lines: that is not a double-click
+        -- on the line.
+        if self.kind == "folder" or GetTime() - (UI.openedAt or 0) < 0.6 then return end
         PL:Play(self.entryId)
     end)
     row:SetScript("OnDragStart", function(self) UI:BeginDrag(self) end)
@@ -945,9 +952,16 @@ end
 
 function UI:PaintFolder(row)
     local over = row:IsMouseOver() and not self.drag
-    row.hl:SetColorTexture(Ink(over and 0.10 or 0.06))
-    row.bar:Hide()
+    local playing = row.folderKey ~= nil and PL:PlayingPlaylist() == row.folderKey
+    if playing then
+        row.hl:SetColorTexture(A[1], A[2], A[3], over and 0.16 or 0.11)
+    else
+        row.hl:SetColorTexture(Ink(over and 0.06 or 0))
+    end
+    row.bar:SetShown(playing)
+    row.bar:SetVertexColor(A[1], A[2], A[3], 1)
     row.folderRemove:SetShown(over)
+    row.chevron:SetVertexColor(unpack(over and TEXT or DIM))
     row:SetAlpha(1)
 end
 
@@ -997,8 +1011,9 @@ local function Wear(row, kind, indent)
         if kind ~= "line" then row.actions:Hide(); row.grip:Hide() end
         row.title:ClearAllPoints()
         if kind == "folder" then
-            row.title:SetPoint("TOPLEFT", row.folderIcon, "TOPRIGHT", 8, 1)
+            row.title:SetPoint("TOPLEFT", row.folderIcon, "TOPRIGHT", 10, 2)
             row.title:SetPoint("RIGHT", row.folderRemove, "LEFT", -8, 0)
+            row.sub:SetPoint("RIGHT", row.folderRemove, "LEFT", -8, 0)
         else
             row.play:SetPoint("LEFT", 14 + indent, 0)
             row.grip:SetPoint("LEFT", 3 + indent, 0)
@@ -1012,8 +1027,6 @@ function UI:BindFolder(row, item)
     Wear(row, "folder", 0)
     local folder = item.folder
     row.entryId, row.index, row.folderKey, row.folder = nil, nil, folder.key, folder
-    SetIcon(row.chevron, item.open and "down" or "right")
-    row.chevron:SetVertexColor(unpack(DIM))
     -- The zone's own icon, as Spoken's Compendium shows it; a folder outline where it has none.
     local texture, crop = PL:ZoneIcon(folder.name, folder.mapID)
     if texture then
@@ -1025,17 +1038,24 @@ function UI:BindFolder(row, item)
         row.folderIcon:SetVertexColor(A[1], A[2], A[3])
     end
     row.title:SetText(Hex(TEXT) .. folder.name .. "|r")
-    local sub = Lines(#folder.entries)
-    if folder.key ~= PL.NO_ZONE and folder.key == PL:CurrentZone() then
-        sub = sub .. "  ·  " .. Hex(A) .. "you are here|r"
-    end
-    row.sub:SetText(sub)
+    row.sub:SetText(self:FolderFacts(folder))
     self:PaintFolder(row)
 end
 
-function UI:BindRow(row, entry, index, inFolder)
-    if inFolder == nil then inFolder = row.indent and row.indent > 0 end
-    Wear(row, "line", inFolder and FOLDER_INDENT or 0)
+--- "8 lines · you are here · playing", for a zone's row and the bar over its lines.
+function UI:FolderFacts(folder)
+    local facts = Lines(#folder.entries)
+    if folder.key ~= PL.NO_ZONE and folder.key == PL:CurrentZone() then
+        facts = facts .. "  ·  " .. Hex(A) .. "you are here|r"
+    end
+    if PL:PlayingPlaylist() == folder.key then
+        facts = facts .. "  ·  " .. Hex(A) .. (PL:IsPaused() and "paused" or "playing") .. "|r"
+    end
+    return facts
+end
+
+function UI:BindRow(row, entry, index)
+    Wear(row, "line", 0)
     row.folderKey, row.folder = nil, nil
     row.entryId, row.index = entry.id, index
     local head, sub = Title(entry)
@@ -1047,6 +1067,146 @@ function UI:BindRow(row, entry, index, inFolder)
     row.sub:SetText(text ~= "" and text or (entry.sourceTitle or ""))
     row.time:SetText(Duration(entry.length))
     self:PaintRow(row)
+end
+
+--------------------------------------------------------------------------------
+-- Zone playlists: the bar over the list, and moving between the zones and one zone
+--------------------------------------------------------------------------------
+
+function UI:BuildCrumb()
+    local bar = CreateFrame("Frame", nil, self.frame)
+    self.crumb = bar
+    bar:SetPoint("TOPLEFT", self.np, "BOTTOMLEFT", 0, 0)
+    bar:SetPoint("TOPRIGHT", self.np, "BOTTOMRIGHT", 0, 0)
+    bar:SetHeight(CRUMB_H)
+    local bg = Fill(bar, "BACKGROUND", Ink(0.05))
+    bg:SetAllPoints()
+    local line = Fill(bar, "BORDER", Ink(0.08))
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    line:SetHeight(1)
+    self.crumbBack = IconButton(bar, "left", 24, "All zones", function() UI:ShowZones() end)
+    self.crumbBack:SetPoint("LEFT", 6, 0)
+    self.crumbIcon = bar:CreateTexture(nil, "ARTWORK")
+    self.crumbIcon:SetSize(20, 20)
+    self.crumbTitle = Text(bar, "GameFontNormal", TEXT)
+    self.crumbTitle:SetPoint("LEFT", self.crumbIcon, "RIGHT", 8, 0)
+    self.crumbInfo = Text(bar, "GameFontDisableSmall", FAINT)
+    self.crumbInfo:SetPoint("LEFT", self.crumbTitle, "RIGHT", 8, -1)
+    self.crumbReturn = TextButton(bar, "", "left", function() UI:Return() end)
+    self.crumbReturn:SetPoint("RIGHT", -6, 0)
+    bar:Hide()
+end
+
+--- The list sits under the bar while the bar shows, under the player otherwise.
+function UI:PlaceList(crumb)
+    self.list:ClearAllPoints()
+    self.list:SetPoint("TOPLEFT", self.np, "BOTTOMLEFT", 0, crumb and -CRUMB_H or 0)
+    self.list:SetPoint("BOTTOMRIGHT", self.frame, "BOTTOMRIGHT", -1, FOOT_H)
+end
+
+--- The bar says what the list shows: "Zones", or a zone with the way back to the zones, and
+--- after a new line took the list to its zone, the way back to the zone it left.
+function UI:UpdateCrumb()
+    if not self.crumb then return end
+    local shown = PL:Grouped() and not self.settingsShown and PL:Count() > 0
+    if self.crumb:IsShown() ~= shown or self.crumbPlaced ~= shown then
+        self.crumb:SetShown(shown)
+        self:PlaceList(shown)
+        self.crumbPlaced = shown
+    end
+    if not shown then return end
+    self:View()
+    local folder = self.folder and PL:Folder(self.folder)
+    self.crumbIcon:ClearAllPoints()
+    local icon, crop
+    if folder then
+        self.crumbBack:Show()
+        self.crumbIcon:SetPoint("LEFT", self.crumbBack, "RIGHT", 2, 0)
+        icon, crop = PL:ZoneIcon(folder.name, folder.mapID)
+        self.crumbTitle:SetText(folder.name)
+        self.crumbInfo:SetText(self:FolderFacts(folder))
+    else
+        self.crumbBack:Hide()
+        self.crumbIcon:SetPoint("LEFT", 12, 0)
+        local folders = PL:Folders()
+        self.crumbTitle:SetText("Zones")
+        self.crumbInfo:SetText(("%d %s  ·  %s"):format(#folders, #folders == 1 and "zone" or "zones", Lines(PL:Count())))
+    end
+    if icon then
+        self.crumbIcon:SetTexture(icon)
+        self.crumbIcon:SetTexCoord(unpack(crop or { 0, 1, 0, 1 }))
+        self.crumbIcon:SetVertexColor(1, 1, 1)
+    else
+        SetIcon(self.crumbIcon, "folder")
+        self.crumbIcon:SetVertexColor(A[1], A[2], A[3])
+    end
+    local back = self.returnTo
+    local backTo = back and back ~= self.folder and PL:Folder(back)
+    if backTo then
+        local b = self.crumbReturn
+        b.text:SetText("Back to " .. backTo.name)
+        b:SetWidth(26 + b.text:GetStringWidth() + 10)
+        b:Show()
+        self.crumbInfo:SetPoint("RIGHT", b, "LEFT", -8, 0)
+    else
+        self.crumbReturn:Hide()
+        if not backTo then self.returnTo = nil end
+        self.crumbInfo:SetPoint("RIGHT", self.crumb, "RIGHT", -10, 0)
+    end
+end
+
+--- Shows zone `key`'s lines, as a playlist of their own.
+function UI:OpenFolder(key)
+    self.returnTo = nil
+    if self.folder ~= key then
+        if self.folder == nil then self.zonesOffset = self.offset end
+        self.folder, self.offset = key, 0
+    end
+    self.openedAt = GetTime()
+    GameTooltip:Hide()
+    self:Dirty()
+    self:Refresh()
+end
+
+--- Back to the list of zones, where it was scrolled to.
+function UI:ShowZones()
+    self.returnTo = nil
+    self.folder, self.offset = nil, self.zonesOffset or 0
+    self:Dirty()
+    self:Refresh()
+end
+
+--- Back to the zone a new line took the list away from.
+function UI:Return()
+    local key = self.returnTo
+    self.returnTo = nil
+    if key and PL:Folder(key) then self:OpenFolder(key) else self:ShowZones() end
+end
+
+--- The player's play-all button plays what the list shows: from the selected line, or the zone
+--- shown, or on the zone list every zone; with folders off, from the selected line or the top.
+function UI:PlayAll()
+    local selected = PL.selected and PL:Get(PL.selected)
+    if PL:Grouped() then
+        self:View()
+        if self.folder then
+            if selected and PL:FolderKey(selected) == self.folder then return PL:PlayFrom(selected.id) end
+            return PL:PlayFolder(self.folder)
+        end
+        return PL:PlayFrom(nil)
+    end
+    PL:PlayFrom(selected and selected.id or nil)
+end
+
+function UI:PlayAllTip()
+    local selected = PL.selected and PL:Get(PL.selected)
+    if PL:Grouped() then
+        if not self.folder then return "Play every zone" end
+        if selected and PL:FolderKey(selected) == self.folder then return "Play from the selected line" end
+        return "Play this zone"
+    end
+    return selected and "Play from the selected line" or "Play the whole list"
 end
 
 function UI:RenderRows()
@@ -1068,7 +1228,7 @@ function UI:RenderRows()
             self:BindFolder(row, item)
             row:Show()
         elseif item then
-            self:BindRow(row, item.entry, item.index, item.folder ~= nil)
+            self:BindRow(row, item.entry, item.index)
             row:Show()
         else
             row.entryId, row.index, row.folderKey, row.folder = nil, nil, nil, nil
@@ -1293,7 +1453,8 @@ function UI:BuildSettings()
     Option("Add new lines at the top", "newestOnTop", "Off: new lines go to the bottom, like a playlist.")
     Option("Keep one copy of a repeated line", "replaceRepeats",
         "Hearing a line again moves it to the newest place instead of adding it twice.")
-    Option("Scroll to new lines", "followNew")
+    Option("Follow new lines", "followNew",
+        "Show each new line as it is added. With folders on, the list switches to its zone.")
     Option("Folders by zone", "folders",
         "Lines go in a folder for the zone they were heard in. Off: one list.")
     Option("Tooltips on lines", "tooltips",
@@ -1393,6 +1554,7 @@ function UI:ShowSettings(show)
     self.settingsShown = show and true or false
     self.settings:SetShown(self.settingsShown)
     self.list:SetShown(not self.settingsShown)
+    self:UpdateCrumb()
     self.gear:SetTint(show and A[1] or DIM[1], show and A[2] or DIM[2], show and A[3] or DIM[3])
     self.clearBtn:SetShown(not self.settingsShown)
     self.doneBtn:SetShown(self.settingsShown)
@@ -1469,8 +1631,10 @@ function UI:Refresh()
     if not self.frame or not self.frame:IsShown() then return end
     local n, limit = PL:Count(), PL:Limit()
     self.count:SetText(limit and ("%d / %d"):format(n, limit) or tostring(n))
-    self.hint:SetText(n > 0 and "Double-click to play · drag to reorder" or "")
+    local zones = PL:Grouped() and self:View() and self.folder == nil
+    self.hint:SetText(n == 0 and "" or zones and "Click a zone to open its playlist" or "Double-click to play · drag to reorder")
     self:UpdateNowPlaying()
+    self:UpdateCrumb()
     self:RenderRows()
 end
 
@@ -1483,13 +1647,24 @@ function UI:OnChange(what, entry)
             if row:IsShown() and row.kind == "line" and row.entryId then
                 local e, index = PL:Get(row.entryId)
                 if e then self:BindRow(row, e, index) end
+            elseif row:IsShown() and row.kind == "folder" and row.folder then
+                self:BindFolder(row, { folder = row.folder })
             end
         end
+        self:UpdateCrumb()
         return
     end
     -- Anything else may change what is listed.
     self:Dirty()
     if what == "added" and entry and PL.settings.followNew and not self.drag then
+        -- With folders on, a new line takes the list to its zone's playlist. Where that leaves
+        -- another zone the player was in, the bar offers the way back to it.
+        local key = PL:Grouped() and PL:FolderKey(entry)
+        if key and self.folder ~= key then
+            if self.returnTo == nil and self.folder ~= nil then self.returnTo = self.folder end
+            if self.folder == nil then self.zonesOffset = self.offset end
+            self.folder, self.offset = key, 0
+        end
         self:Refresh()
         self:EnsureVisible(self:ViewIndexOf(entry.id))
         return

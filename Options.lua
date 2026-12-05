@@ -112,7 +112,9 @@ function Options:Build(Layout)
     layout:Checkbox("Keep one copy of a repeated line",
         "Hearing a line again moves it to the newest place instead of adding it twice.",
         Get("replaceRepeats"), Set("replaceRepeats"))
-    layout:Checkbox("Scroll to new lines", nil, Get("followNew"), Set("followNew"))
+    layout:Checkbox("Follow new lines",
+        "Show each new line as it is added. With folders on, the list switches to its zone's playlist, with a button back to the zone you had open.",
+        Get("followNew"), Set("followNew"))
     layout:Checkbox("Folders by zone",
         "Lines go in a folder for the zone they were heard in, so you can replay a zone's lines from anywhere. Off: one list.",
         Get("folders"), Set("folders"))

@@ -55,22 +55,27 @@ Open the window any of these ways:
 | Read the whole line | Hover over the row, with **Tooltips on lines** and **Full text on hover** on |
 | Clear everything | **Clear** at the bottom |
 
-### Folders by zone
+### Zone playlists
 
-Turn on **Folders by zone** in the settings (it is off by default) to sort the lines into a
-folder for each zone you heard them in, so you can replay a zone's lines while you are somewhere
-else. Each folder shows the zone's icon. Zone lore from Spoken Places goes under the zone it
-describes.
+Turn on **Folders by zone** in the settings (it is off by default) and each zone becomes a
+playlist of its own: every line goes under the zone you heard it in, so you can replay a zone's
+lines while you are somewhere else. Zone lore from Spoken Places goes under the zone it describes.
+
+The list then shows your zones, each with its icon. A bar above the list always says where you
+are: **Zones**, or the zone you opened, with a back arrow to the zones.
 
 | Action | How |
 |---|---|
-| Open or close a folder | Click it |
-| Play a whole zone | The list-play button on the folder, or Shift-click it |
-| Play from a line to the end of its zone | Shift-click the line |
-| Remove a zone's lines | Right-click the folder (it asks first) |
+| Open a zone's playlist | Click the zone |
+| Back to the zones | The back arrow in the bar |
+| Play a whole zone | The zone's play button, Shift-click it, or the play-all button inside it |
+| Play every zone | The play-all button on the zone list |
+| Remove a zone's lines | Right-click the zone (it asks first) |
 
-The folder of the zone you are in opens by itself; the others stay closed until you open them,
-and then stay as you left them. Moving a line keeps it inside its folder.
+The player names the playlist that is playing, and the zone playing is marked in the list. When
+a new line is added, the list switches to its zone (with **Follow new lines** on); if that took
+you away from another zone, a **Back to ...** button in the bar takes you back. Moving a line
+keeps it inside its zone.
 
 Lines kept before version 1.1.0 didn't note a zone, so the playlist works one out when you log
 in, from the most certain source it has:
@@ -106,8 +111,8 @@ same settings inside the playlist window instead.)
 - **Lines to keep:** 10–1000, or **No limit**. When the list is full, the oldest lines are removed first.
 - **Add new lines at the top:** off by default, so new lines go to the bottom like a playlist.
 - **Keep one copy of a repeated line:** hearing a line again moves it to the newest place instead of adding a duplicate.
-- **Scroll to new lines.**
-- **Folders by zone:** off by default; on sorts the lines into a folder per zone.
+- **Follow new lines:** show each new line as it is added; with folders on, switch to its zone.
+- **Folders by zone:** off by default; on makes each zone a playlist of its own.
 - **Tooltips on lines:** off by default. On, hovering a line or folder shows a short tooltip: title, zone, length.
 - **Full text on hover:** with tooltips on, the tooltip shows the line's whole text too.
 - **Minimap button:** show or hide the Playlist minimap button (also `/spl minimap`).

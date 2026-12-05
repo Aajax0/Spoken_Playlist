@@ -76,8 +76,8 @@ function PL:InitDB()
     if type(db.settings.ignore) ~= "table" then db.settings.ignore = {} end
     -- LibDBIcon's own table: it keeps the button's place (minimapPos) and `hide` here.
     if type(db.minimap) ~= "table" then db.minimap = {} end
-    -- [folder key] = true (open) / false (closed); a folder never toggled has no entry.
-    if type(db.open) ~= "table" then db.open = {} end
+    -- Folders used to open and close in place (the first 1.1 build); they are pages now.
+    db.open = nil
     db.settings.byZone = nil
     db.nextId = tonumber(db.nextId) or 1
     -- Drop anything a broken save left that cannot be played.
@@ -488,25 +488,14 @@ function PL:Folders()
     return folders
 end
 
---- Whether a folder is open. One the player has never opened or closed is open while they are
---- in its zone and closed otherwise, so the list starts as a tidy list of zones with the current
---- one open.
-function PL:IsOpen(key)
-    local saved = self.db.open[key]
-    if saved ~= nil then return saved end
-    return key == self:CurrentZone()
-end
+-- The playlist that is every zone's lines together, as the zone list's play button plays them.
+PL.ALL_ZONES = "*"
+PL.ALL_ZONES_NAME = "All zones"
 
-function PL:SetOpen(key, open)
-    self.db.open[key] = open and true or false
-    self:Changed("folders", key)
-end
-
-function PL:ToggleFolder(key) self:SetOpen(key, not self:IsOpen(key)) end
-
---- What the window lists, top to bottom: { kind = "line", entry, index } for each line shown,
---- and with folders on, { kind = "folder", folder, open } before each folder's lines.
-function PL:View()
+--- What the window lists, top to bottom. With folders off: every line, { kind = "line", entry,
+--- index }. With folders on, each zone is a playlist of its own: with no `folderKey`, the list of
+--- zones, { kind = "folder", folder }; with one, that zone's lines only.
+function PL:View(folderKey)
     local view = {}
     if not self:Grouped() then
         for i, entry in ipairs(self.entries) do
@@ -514,18 +503,25 @@ function PL:View()
         end
         return view
     end
-    local indexOf = {}
-    for i, entry in ipairs(self.entries) do indexOf[entry] = i end
-    for _, folder in ipairs(self:Folders()) do
-        local open = self:IsOpen(folder.key)
-        view[#view + 1] = { kind = "folder", folder = folder, open = open }
-        if open then
-            for _, entry in ipairs(folder.entries) do
-                view[#view + 1] = { kind = "line", entry = entry, index = indexOf[entry], folder = folder.key }
-            end
+    if folderKey == nil then
+        for _, folder in ipairs(self:Folders()) do
+            view[#view + 1] = { kind = "folder", folder = folder }
+        end
+        return view
+    end
+    for i, entry in ipairs(self.entries) do
+        if self:FolderKey(entry) == folderKey then
+            view[#view + 1] = { kind = "line", entry = entry, index = i, folder = folderKey }
         end
     end
     return view
+end
+
+--- The folder `key`, as PL:Folders gives it, or nil once it has no lines.
+function PL:Folder(key)
+    for _, folder in ipairs(self:Folders()) do
+        if folder.key == key then return folder end
+    end
 end
 
 function PL:FolderEntries(key)
@@ -549,7 +545,6 @@ function PL:RemoveFolder(key)
             removed = removed + 1
         end
     end
-    self.db.open[key] = nil
     if removed > 0 then self:Changed("removed") end
     return removed
 end
@@ -622,10 +617,15 @@ local function Refused(why)
     if why and why ~= "duplicate" then Say("Spoken would not play that line (%s).", tostring(why)) end
 end
 
+--- The playlist a replay was started from: a zone's key, PL.ALL_ZONES, or nil for the one list
+--- (folders off). Set by every play; PL:PlayingPlaylist reads it while a replay is on.
+PL.playing = nil
+
 function PL:Play(id)
     local entry = self:Get(id)
     if not entry then return end
     self.selected = id
+    self.playing = self:Grouped() and self:FolderKey(entry) or nil
     if not self.source then return self.Fallback:Play(entry) end
     -- A line of ours waiting to resume is taken away, so the click plays what was clicked.
     self.source:StopAll()
@@ -634,10 +634,12 @@ function PL:Play(id)
     self:Changed("playback")
 end
 
---- Plays `list` (entries) in order: the first now, the rest queued behind it.
-function PL:PlayList(list)
+--- Plays `list` (entries) in order: the first now, the rest queued behind it. `playlist` names
+--- what is being played (PL.playing).
+function PL:PlayList(list, playlist)
     local first = list[1]
     if not first then return end
+    self.playing = playlist
     if not self.source then return self.Fallback:PlayList(list) end
     self.source:StopAll()
     local ok, why = self.source:PlayNow(self:MakeClip(first))
@@ -651,11 +653,12 @@ end
 --- Plays from `id` (the selected line, or the first) to the end. With folders on, that is to
 --- the end of the line's folder; with no line given, every folder in the order shown.
 function PL:PlayFrom(id)
-    local list = {}
+    local list, playlist = {}, nil
     if self:Grouped() then
         local entry = id and self:Get(id)
         if entry then
             local key, started = self:FolderKey(entry), false
+            playlist = key
             for _, e in ipairs(self:FolderEntries(key)) do
                 if e == entry then started = true end
                 if started then list[#list + 1] = e end
@@ -664,18 +667,27 @@ function PL:PlayFrom(id)
             for _, folder in ipairs(self:Folders()) do
                 for _, e in ipairs(folder.entries) do list[#list + 1] = e end
             end
+            playlist = self.ALL_ZONES
         end
     else
         local start = (id and self:IndexOf(id)) or 1
         for i = start, #self.entries do list[#list + 1] = self.entries[i] end
     end
-    self:PlayList(list)
+    self:PlayList(list, playlist)
 end
 
 --- Plays every line in a folder, in order.
 function PL:PlayFolder(key)
     self.selected = nil
-    self:PlayList(self:FolderEntries(key))
+    self:PlayList(self:FolderEntries(key), key)
+end
+
+--- The playlist being played, while a replay of ours is on: its key (a zone's, or PL.ALL_ZONES)
+--- and its name. Nil when nothing of ours plays, or with folders off (there is one list).
+function PL:PlayingPlaylist()
+    if not self:Grouped() or not self.playing or not self:IsReplaying() then return nil end
+    if self.playing == self.ALL_ZONES then return self.ALL_ZONES, self.ALL_ZONES_NAME end
+    return self.playing, self:FolderName(self.playing)
 end
 
 function PL:Stop()

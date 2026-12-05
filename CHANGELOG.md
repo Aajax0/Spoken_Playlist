@@ -2,19 +2,21 @@
 
 ## 1.1.0
 
-- **Folders by zone**, an option (off by default; turn on "Folders by zone" in the settings).
-  Each line goes in a folder for the zone you heard it in, so you can replay a zone's lines from
-  anywhere. Zone lore from Spoken Places goes under the zone it is about.
-- Each folder shows the zone's icon, the same one Spoken's Compendium uses.
-- Click a folder to open or close it. Its play button (or Shift-click) plays every line in it;
-  right-click removes its lines, after asking.
-- The folder of the zone you are in opens by itself; others stay closed until you open them.
-- Moving a line up, down or by dragging keeps it within its folder.
+- **Zone playlists**, an option (off by default; turn on "Folders by zone" in the settings). Each
+  line goes under the zone you heard it in, and each zone is a playlist of its own, so you can
+  replay a zone's lines from anywhere. Zone lore from Spoken Places goes under the zone it is about.
+- The list shows your zones, each with its icon (the same one Spoken's Compendium uses). Click a
+  zone to open its playlist; a bar on top says which one you are in, with a back arrow to the
+  zones. A zone's play button (or Shift-click) plays it; right-click removes its lines, after asking.
+- The player says which playlist is playing, and the zone playing is marked in the list.
+- When a new line is added, the list switches to its zone's playlist, with a "Back to ..." button
+  to the zone you had open. ("Scroll to new lines" is now "Follow new lines".)
+- Moving a line up, down or by dragging keeps it within its zone.
 - Lines kept before this version are given zones too, the first time you log in: zone lore by its
   map, lines an NPC spoke by where that NPC is (if you have Questie), quest lines by the quest's
   zone, and anything else by the line heard nearest in time. Every line ends up in a zone.
 - **Tooltips are optional, and off by default.** Turn on "Tooltips on lines" in the settings to
-  see a short one (title, zone, length, when you heard it) on hovering a line or folder, and
+  see a short one (title, zone, length, when you heard it) on hovering a line or zone, and
   "Full text on hover" for the whole line.
 
 ## 1.0.0
