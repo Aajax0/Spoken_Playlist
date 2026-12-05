@@ -883,6 +883,8 @@ function UI:FolderTooltip(row)
     local total = 0
     for _, e in ipairs(folder.entries) do total = total + (tonumber(e.length) or 0) end
     GameTooltip:AddLine(("%s  ·  %s"):format(Lines(#folder.entries), Duration(total)), TIP_DIM[1], TIP_DIM[2], TIP_DIM[3])
+    -- Short unless "Full text on hover" is on: the name and the count, nothing over the game.
+    if not PL.settings.fullTooltips then return GameTooltip:Show() end
     if folder.key == PL.NO_ZONE then
         GameTooltip:AddLine("Kept before the playlist noted zones, with nothing to tell where they were heard.",
             TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3], true)
@@ -900,6 +902,17 @@ function UI:RowTooltip(row)
     local head, sub = Title(entry)
     GameTooltip:SetOwner(row, "ANCHOR_NONE")
     GameTooltip:SetPoint("TOPRIGHT", row, "TOPLEFT", -8, 0)
+    if not PL.settings.fullTooltips then
+        -- Short: the title (the row cuts a long one off) and where, how long, when. Two lines.
+        GameTooltip:SetText(sub and (head .. "  ·  " .. sub) or head, 1, 1, 1)
+        local facts = {}
+        if entry.zone then facts[#facts + 1] = entry.zone end
+        facts[#facts + 1] = Duration(entry.length)
+        facts[#facts + 1] = Ago(entry.addedAt)
+        GameTooltip:AddLine(table.concat(facts, "  ·  "), TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3])
+        GameTooltip:Show()
+        return
+    end
     GameTooltip:SetText(head, 1, 1, 1)
     local tipAccent = T.tip or A
     if sub then GameTooltip:AddLine(sub, tipAccent[1], tipAccent[2], tipAccent[3]) end
@@ -1271,6 +1284,8 @@ function UI:BuildSettings()
     Option("Scroll to new lines", "followNew")
     Option("Folders by zone", "byZone",
         "Lines go in a folder for the zone they were heard in. Off: one list.")
+    Option("Full text on hover", "fullTooltips",
+        "Off: hovering a line shows only its title, zone and length. On: its whole text too.")
 
     y = y - 10
     Heading("Window")

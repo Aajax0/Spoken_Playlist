@@ -128,7 +128,9 @@ it before changing any integration code.**
 7. **Row interactions:**
    - ▶ button: plays the line, or pauses/resumes if it is the line playing.
    - Click: select. Double-click: play. Shift-click: play from here. Right-click: remove.
-   - Hover: shows up/down/remove buttons and a full-text tooltip.
+   - Hover: shows up/down/remove buttons and a two-line tooltip (title; zone · length · when).
+     The user found the full-text tooltip obstructive; it is behind the setting `fullTooltips`
+     (default off). Keep the default tooltip this short.
    - The line playing is highlighted, including a live Spoken line that has just been recorded
      (`liveEntry` map).
 8. **Commands:** `/spl` (`show`, `play`, `last`, `pause`, `stop`, `clear`, `options`, `minimap`,

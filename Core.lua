@@ -28,6 +28,7 @@ local DEFAULTS = {
     theme = "spoken",       -- the window's look: a key of UI.THEMES
     opacity = 1,            -- of the window's background, OPACITY_MIN..1; the text never fades
     byZone = true,          -- lines in a folder for each zone they were heard in
+    fullTooltips = false,   -- hovering a line shows its whole text; off: a two-line tooltip
     ignore = {},            -- [sourceKey] = true: lines from that part of Spoken are not kept
 }
 

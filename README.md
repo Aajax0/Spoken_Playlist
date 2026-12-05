@@ -52,7 +52,7 @@ Open the window any of these ways:
 | Stop | The stop button at the top |
 | Reorder | Drag a row, or use the ˄ ˅ buttons that show when you hover over it |
 | Remove | The ✕ on hover, or right-click the row |
-| Read the whole line | Hover over the row |
+| Read the whole line | Hover over the row, with **Full text on hover** on |
 | Clear everything | **Clear** at the bottom |
 
 ### Folders by zone
@@ -107,6 +107,7 @@ same settings inside the playlist window instead.)
 - **Keep one copy of a repeated line:** hearing a line again moves it to the newest place instead of adding a duplicate.
 - **Scroll to new lines.**
 - **Folders by zone:** on by default; off gives one list.
+- **Full text on hover:** off by default, so hovering a line shows only its title, zone and length.
 - **Minimap button:** show or hide the Playlist minimap button (also `/spl minimap`).
 - **Button on Spoken's player:** show or hide the Playlist button on Spoken's subtitles and windows.
 - **Keep lines from:** choose which parts of Spoken (Quests, Gossip, Places, Books, Bosses…) are recorded.

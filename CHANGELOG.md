@@ -12,6 +12,8 @@
   by its map, lines an NPC spoke by where that NPC is (if you have Questie), quest lines by the
   quest's zone, and anything else by the lines heard just before or after it. The tooltip says
   when a zone was worked out this way. Lines nothing can place stay in "Earlier lines".
+- **Shorter tooltips.** Hovering a line shows just its title, zone, length and when you heard it.
+  Turn on "Full text on hover" in the settings to see the whole line again.
 - Turn folders off with "Folders by zone" in the settings to get one list again.
 
 ## 1.0.0

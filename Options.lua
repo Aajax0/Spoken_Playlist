@@ -116,6 +116,9 @@ function Options:Build(Layout)
     layout:Checkbox("Folders by zone",
         "Lines go in a folder for the zone they were heard in, so you can replay a zone's lines from anywhere. Off: one list.",
         Get("byZone"), Set("byZone"))
+    layout:Checkbox("Full text on hover",
+        "Off: hovering a line shows only its title, zone and length. On: its whole text and the mouse actions too.",
+        Get("fullTooltips"), Set("fullTooltips"))
 
     local parts = PL:SpokenParts()
     if #parts > 0 then

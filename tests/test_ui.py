@@ -588,6 +588,29 @@ IsShiftKeyDown = function() return false end
 check("folders: hovering a folder shows its tooltip", pcall(UI.RowTooltip, UI, folderRow))
 check("folders: hovering a line shows where it was heard", pcall(UI.RowTooltip, UI, lineRow))
 
+-- The tooltip is short unless asked for: it covered the game.
+do
+    local tip = {}
+    local realSetText, realAddLine = GameTooltip.SetText, GameTooltip.AddLine
+    GameTooltip.SetText = function(_, text) tip = { text } end
+    GameTooltip.AddLine = function(_, text) tip[#tip + 1] = text end
+    check("tooltip: short by default", PL.settings.fullTooltips == false)
+    UI:RowTooltip(lineRow)
+    check("tooltip: a line's is two lines, title then zone · length · when: " .. table.concat(tip, " | "),
+        #tip == 2 and tip[1]:find("NPC", 1, true) and tip[2]:find("Elwynn Forest", 1, true) and tip[2]:find("0:03", 1, true))
+    UI:RowTooltip(folderRow)
+    check("tooltip: a folder's is its name and count: " .. table.concat(tip, " | "),
+        #tip == 2 and tip[1] == "Elwynn Forest" and tip[2]:find("2 lines", 1, true))
+    PL:SetSetting("fullTooltips", true)
+    UI:RowTooltip(lineRow)
+    local full = #tip
+    UI:RowTooltip(folderRow)
+    check("tooltip: Full text on hover brings back the text and the mouse hints", full > 4 and #tip > 2
+        and byLabel["Full text on hover"] ~= nil)
+    PL:SetSetting("fullTooltips", false)
+    GameTooltip.SetText, GameTooltip.AddLine = realSetText, realAddLine
+end
+
 -- dragging stays inside the folder: drag e4 (Westfall) far up, past Elwynn
 for _, row in ipairs(UI.rows) do if row.kind == "line" and row.entryId == e4.id then lineRow = row end end
 UI:BeginDrag(lineRow)
