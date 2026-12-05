@@ -1,5 +1,16 @@
 # Spoken: Playlist
 
+## 1.1.0
+
+- **Folders by zone.** Each line goes in a folder for the zone you heard it in, so you can replay a
+  zone's lines from anywhere. Zone lore from Spoken Places goes under the zone it is about.
+- Click a folder to open or close it. Its play button (or Shift-click) plays every line in it;
+  right-click removes its lines, after asking.
+- The folder of the zone you are in opens by itself; others stay closed until you open them.
+- Moving a line up, down or by dragging keeps it within its folder.
+- Lines kept before this version have no zone and are in an "Earlier lines" folder.
+- Turn folders off with "Folders by zone" in the settings to get one list again.
+
 ## 1.0.0
 
 First release.

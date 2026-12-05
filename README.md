@@ -55,6 +55,23 @@ Open the window any of these ways:
 | Read the whole line | Hover over the row |
 | Clear everything | **Clear** at the bottom |
 
+### Folders by zone
+
+Lines are sorted into a folder for each zone you heard them in, so you can replay a zone's lines
+while you are somewhere else. Zone lore from Spoken Places goes under the zone it describes.
+
+| Action | How |
+|---|---|
+| Open or close a folder | Click it |
+| Play a whole zone | The list-play button on the folder, or Shift-click it |
+| Play from a line to the end of its zone | Shift-click the line |
+| Remove a zone's lines | Right-click the folder (it asks first) |
+
+The folder of the zone you are in opens by itself; the others stay closed until you open them,
+and then stay as you left them. Moving a line keeps it inside its folder. Lines kept before
+version 1.1.0 have no zone and are in **Earlier lines**. Turn **Folders by zone** off in the
+settings for one plain list.
+
 Replays go through Spoken's own queue, so they keep Spoken's subtitles, portrait and music
 ducking, and they never talk over a line Spoken is reading. A replayed line is not added to
 the list a second time.
@@ -80,6 +97,7 @@ same settings inside the playlist window instead.)
 - **Add new lines at the top:** off by default, so new lines go to the bottom like a playlist.
 - **Keep one copy of a repeated line:** hearing a line again moves it to the newest place instead of adding a duplicate.
 - **Scroll to new lines.**
+- **Folders by zone:** on by default; off gives one list.
 - **Minimap button:** show or hide the Playlist minimap button (also `/spl minimap`).
 - **Button on Spoken's player:** show or hide the Playlist button on Spoken's subtitles and windows.
 - **Keep lines from:** choose which parts of Spoken (Quests, Gossip, Places, Books, Bosses…) are recorded.

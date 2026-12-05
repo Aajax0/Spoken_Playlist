@@ -471,6 +471,155 @@ assert(loadstring(OPTSRC, "Options.lua"))("Spoken_Playlist", broken)
 check("a builder that fails leaves no page and no error thrown",
     pcall(broken.Options.Setup, broken.Options) and broken.Options.page == nil and broken.Options:Open() == false)
 
+--------------------------------------------------------------------------------
+-- Folders by zone (1.1.0)
+--------------------------------------------------------------------------------
+check("folders: on by default, and a Folders by zone row on Spoken's page",
+    PL.settings.byZone == true and byLabel["Folders by zone"] ~= nil)
+
+PL:Clear()
+-- a line kept before zones were noted
+PL.entries[1] = { id = 900, key = "old", path = "old", length = 2, header = "Old NPC" }
+PL.db.nextId = 1000
+wipe(PL.db.open)
+
+local ZONE, SUBZONE = "Elwynn Forest", "Goldshire"
+function GetRealZoneText() return ZONE end
+function GetSubZoneText() return SUBZONE end
+
+local played, queued = {}, {}
+sources.playlist.PlayNow = function(_, clip) played[#played + 1] = clip.playlistId; queued = {}; return true end
+sources.playlist.Enqueue = function(_, clip) queued[#queued + 1] = clip.playlistId; return true end
+sources.places = { key = "places", title = "Places" }
+
+local n = 0
+local function Hear(zone, extra)
+    ZONE = zone
+    n = n + 1
+    local clip = { key = "z" .. n, path = "p" .. n, length = 3, source = extra or sources.quests,
+        present = { header = "NPC " .. n, label = "Quest " .. n, transcript = "Words " .. n } }
+    HANDLERS.CLIP_STARTED(clip)
+    return PL.entries[#PL.entries]
+end
+local e1 = Hear("Elwynn Forest")
+local e2 = Hear("Westfall")
+local e3 = Hear("Elwynn Forest")
+local e4 = Hear("Westfall")
+-- Places lore of another zone, heard from the world map while standing in Westfall
+local lore = Hear("Westfall", sources.places)
+
+check("folders: each line notes the zone and subzone it was heard in",
+    e1.zone == "Elwynn Forest" and e2.zone == "Westfall" and e1.subzone == "Goldshire")
+check("folders: Places lore goes under the zone it is about, not where you stood",
+    lore.zone == "NPC " .. n)
+
+local folders = PL:Folders()
+local names = {}
+for i, f in ipairs(folders) do names[i] = f.name .. ":" .. #f.entries end
+check("folders: one per zone, newest last, earlier lines first: " .. table.concat(names, ", "),
+    table.concat(names, ",") == "Earlier lines:1,Elwynn Forest:2," .. lore.zone .. ":1,Westfall:2"
+    or table.concat(names, ",") == "Earlier lines:1,Elwynn Forest:2,Westfall:2," .. lore.zone .. ":1")
+PL.settings.newestOnTop = true
+check("folders: newest first when new lines go at the top", PL:Folders()[1].key == lore.zone
+    and PL:Folders()[#PL:Folders()].key == PL.NO_ZONE)
+PL.settings.newestOnTop = false
+
+ZONE = "Westfall"
+check("folders: only the zone you are in starts open", PL:IsOpen("Westfall") and not PL:IsOpen("Elwynn Forest")
+    and not PL:IsOpen(PL.NO_ZONE))
+local view = PL:View()
+local kinds = {}
+for i, item in ipairs(view) do kinds[i] = item.kind == "folder" and ("[" .. item.folder.name .. "]") or item.entry.id end
+check("folders: the view lists folders, with the open one's lines: " .. table.concat(kinds, " "),
+    #view == 6 and view[4].kind == "line" and view[5].kind == "line" and view[3].folder.key == "Westfall")
+
+-- moving inside a folder: Westfall's lines are e2 and e4, with Elwynn's e3 between them in the list
+PL:MoveBy(e4.id, -1)
+local w = PL:FolderEntries("Westfall")
+check("folders: moving up passes over other zones' lines, to the folder's previous line",
+    w[1] == e4 and w[2] == e2)
+check("folders: the first line of a folder cannot move up", PL:Neighbour(PL:IndexOf(e4.id), -1) == nil)
+PL:MoveBy(e4.id, 1)
+w = PL:FolderEntries("Westfall")
+check("folders: and back down", w[1] == e2 and w[2] == e4)
+
+-- playing
+PL:PlayFolder("Elwynn Forest")
+check("folders: play a zone from anywhere: its lines, in order", played[#played] == e1.id
+    and #queued == 1 and queued[1] == e3.id)
+PL:PlayFrom(e2.id)
+check("folders: play from a line stops at the end of its folder", played[#played] == e2.id
+    and #queued == 1 and queued[1] == e4.id)
+
+-- the window
+PL.settings.theme = "spoken"; UI:Rebuild()
+UI.frame:Show(); UI:ShowSettings(false)
+UI:Dirty(); UI:Refresh()
+local folderRow, lineRow
+for _, row in ipairs(UI.rows) do
+    if row:IsShown() and row.kind == "folder" and row.folderKey == "Elwynn Forest" then folderRow = row end
+    if row:IsShown() and row.kind == "line" and row.entryId == e2.id then lineRow = row end
+end
+check("folders: a row for each folder, a closed one's lines not shown", folderRow ~= nil
+    and lineRow ~= nil and lineRow.indent > 0)
+local hereRow
+for _, row in ipairs(UI.rows) do if row.kind == "folder" and row.folderKey == "Westfall" then hereRow = row end end
+check("folders: the zone you are in says so", hereRow and hereRow.sub:GetText():find("you are here", 1, true))
+check("folders: a folder row shows its folder parts, not a line's",
+    folderRow.chevron:IsShown() and folderRow.folderIcon:IsShown() and folderRow.folderPlay:IsShown()
+    and not folderRow.play:IsShown() and not folderRow.time:IsShown())
+
+folderRow.scripts.OnClick(folderRow, "LeftButton")
+check("folders: clicking a folder opens it, and the choice is saved", PL.db.open["Elwynn Forest"] == true
+    and UI:ViewIndexOf(e1.id) ~= nil and UI:View()[UI:ViewIndexOf(e1.id)].kind == "line")
+local popup
+StaticPopup_Show = function(name, a, b, data) popup = { name = name, a = a, b = b, data = data } end
+for _, row in ipairs(UI.rows) do if row.kind == "folder" and row.folderKey == "Elwynn Forest" then folderRow = row end end
+folderRow.scripts.OnClick(folderRow, "RightButton")
+check("folders: right-click asks before removing a zone's lines",
+    popup and popup.name == "SPOKENPLAYLIST_REMOVE_FOLDER" and popup.a == "2 lines" and popup.data == "Elwynn Forest"
+    and PL:FolderEntries("Elwynn Forest")[1] ~= nil)
+IsShiftKeyDown = function() return true end
+played = {}
+folderRow.scripts.OnClick(folderRow, "LeftButton")
+check("folders: shift-click plays the folder", played[1] == e1.id)
+IsShiftKeyDown = function() return false end
+check("folders: hovering a folder shows its tooltip", pcall(UI.RowTooltip, UI, folderRow))
+check("folders: hovering a line shows where it was heard", pcall(UI.RowTooltip, UI, lineRow))
+
+-- dragging stays inside the folder: drag e4 (Westfall) far up, past Elwynn
+for _, row in ipairs(UI.rows) do if row.kind == "line" and row.entryId == e4.id then lineRow = row end end
+UI:BeginDrag(lineRow)
+local d = UI.drag
+check("folders: a drag knows its folder's range", d and d.first and d.last and d.last - d.first == 1)
+d.to = d.first  -- as UpdateDrag clamps a drop above the folder
+UI:EndDrag(true)
+w = PL:FolderEntries("Westfall")
+check("folders: dropped at the top of its folder", w[1] == e4 and w[2] == e2)
+
+-- removing a folder
+local before = PL:Count()
+StaticPopupDialogs.SPOKENPLAYLIST_REMOVE_FOLDER.OnAccept(nil, "Elwynn Forest")
+check("folders: confirming removes just that zone's lines", PL:Count() == before - 2
+    and #PL:FolderEntries("Elwynn Forest") == 0 and PL.db.open["Elwynn Forest"] == nil)
+
+-- a new zone: its folder opens, the old one closes
+ZONE = "Duskwood"
+local e5 = Hear("Duskwood")
+check("folders: a new zone gets a new folder, open, and the new line in view",
+    PL:IsOpen("Duskwood") and not PL:IsOpen("Westfall"))
+check("folders: the new line is in the window", UI:ViewIndexOf(e5.id) ~= nil
+    and UI:View()[UI:ViewIndexOf(e5.id)].kind == "line")
+
+-- off: one list as before
+PL:SetSetting("byZone", false)
+local flat = UI:View()
+local anyFolder = false
+for _, item in ipairs(flat) do if item.kind == "folder" then anyFolder = true end end
+check("folders off: one list, no folder rows", not anyFolder and #flat == PL:Count())
+check("folders off: moving is through the whole list again", PL:Neighbour(2, -1) == 1)
+PL:SetSetting("byZone", true)
+
 return table.concat(results, "\n")
 ''')
 print(out)

@@ -2,7 +2,7 @@
 ## Title: |cffb48cffSpoken|r |cff6cb8ffPlaylist|r
 ## Notes: Keeps every line Spoken reads in a playlist you can replay, reorder and trim.
 ## Author: Aajax
-## Version: 1.0.0
+## Version: 1.1.0
 ## IconTexture: Interface\AddOns\Spoken_Playlist\Media\Logo
 ## Dependencies: Spoken
 ## SavedVariables: SpokenPlaylistDB

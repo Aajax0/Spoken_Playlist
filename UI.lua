@@ -95,7 +95,9 @@ function UI:UseTheme(key)
 end
 
 local ICONS = { play = 0, pause = 1, stop = 2, close = 3, gear = 4, up = 5, down = 6, grip = 7,
-    wave = 8, resize = 9, trash = 10, playall = 11 }
+    wave = 8, resize = 9, trash = 10, playall = 11, right = 12, folder = 13 }
+-- How far a line inside a folder is set in from the folder's own row.
+local FOLDER_INDENT = 10
 
 --------------------------------------------------------------------------------
 -- Small building blocks
@@ -380,6 +382,12 @@ function UI:Init()
         OnAccept = function() PL:Clear() end,
         timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
     }
+    StaticPopupDialogs.SPOKENPLAYLIST_REMOVE_FOLDER = {
+        text = "Remove the %s in %s from your playlist?",
+        button1 = YES, button2 = NO,
+        OnAccept = function(_, key) if key then PL:RemoveFolder(key) end end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
 
     if saved.shown then f:Show() end
 end
@@ -560,7 +568,10 @@ function UI:BuildNowPlaying()
     end, function() PL:TogglePause() end)
     self.pauseBtn:SetPoint("RIGHT", self.stopBtn, "LEFT", -2, 0)
     self.playAllBtn = IconButton(np, "playall", 28, function()
-        return PL.selected and PL:IndexOf(PL.selected) and "Play from the selected line" or "Play the whole list"
+        if PL.selected and PL:IndexOf(PL.selected) then
+            return PL:Grouped() and "Play from the selected line to the end of its zone" or "Play from the selected line"
+        end
+        return "Play the whole list"
     end, function() PL:PlayFrom(PL.selected) end)
     self.playAllBtn:SetPoint("RIGHT", self.pauseBtn, "LEFT", -2, 0)
     self.playAllBtn:SetTint(A[1], A[2], A[3])
@@ -691,8 +702,29 @@ function UI:VisibleRows()
     return math.max(1, math.floor((self.list:GetHeight() or ROW_H) / ROW_H))
 end
 
+--- What the list shows, top to bottom (PL:View): built again only after the lines, the folders
+--- or a setting change, not on every scroll, so a long list scrolls as fast as before.
+function UI:View()
+    if not self.view then self.view = PL:View() end
+    return self.view
+end
+
+function UI:Dirty() self.view = nil end
+
+--- Where line `id` is in the view; for a line in a closed folder, where its folder is.
+function UI:ViewIndexOf(id)
+    local entry = PL:Get(id)
+    if not entry then return nil end
+    local key, folderAt = PL:FolderKey(entry), nil
+    for i, item in ipairs(self:View()) do
+        if item.kind == "line" and item.entry.id == id then return i end
+        if item.kind == "folder" and item.folder.key == key then folderAt = i end
+    end
+    return folderAt
+end
+
 function UI:MaxOffset()
-    return math.max(0, PL:Count() - self:VisibleRows())
+    return math.max(0, #self:View() - self:VisibleRows())
 end
 
 function UI:ScrollTo(offset)
@@ -762,11 +794,24 @@ function UI:CreateRow()
     row.actions:Hide()
 
     row.title = Text(row, "GameFontHighlight")
-    row.title:SetPoint("TOPLEFT", row.play, "TOPRIGHT", 8, -1)
-    row.title:SetPoint("RIGHT", row.time, "LEFT", -8, 0)
     row.sub = Text(row, "GameFontDisableSmall", DIM)
     row.sub:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -4)
     row.sub:SetPoint("RIGHT", row, "RIGHT", -16, 0)
+
+    -- A folder's own parts, shown instead of a line's when the row stands for a folder.
+    row.chevron = row:CreateTexture(nil, "ARTWORK")
+    row.chevron:SetSize(12, 12)
+    row.chevron:SetPoint("LEFT", 10, 0)
+    row.folderIcon = row:CreateTexture(nil, "ARTWORK")
+    row.folderIcon:SetSize(18, 18)
+    row.folderIcon:SetPoint("LEFT", 28, 0)
+    SetIcon(row.folderIcon, "folder")
+    row.folderPlay = IconButton(row, "playall", 26, "Play every line in this zone",
+        function() if row.folderKey then PL:PlayFolder(row.folderKey) end end)
+    row.folderPlay:SetPoint("RIGHT", -10, 0)
+    row.folderRemove = IconButton(row, "trash", 22, "Remove this zone's lines",
+        function() UI:AskRemoveFolder(row.folderKey) end)
+    row.folderRemove:SetPoint("RIGHT", row.folderPlay, "LEFT", -2, 0)
 
     -- Hovering a child button counts as hovering the row.
     local function Hover() UI:PaintRow(row) end
@@ -774,7 +819,7 @@ function UI:CreateRow()
         if not row:IsMouseOver() then GameTooltip:Hide() end
         UI:PaintRow(row)
     end
-    for _, child in ipairs({ row.play, row.remove, row.up, row.down }) do
+    for _, child in ipairs({ row.play, row.remove, row.up, row.down, row.folderPlay, row.folderRemove }) do
         child.onEnter, child.onLeave = Hover, Unhover
     end
 
@@ -787,6 +832,16 @@ function UI:CreateRow()
         UI:PaintRow(self)
     end)
     row:SetScript("OnClick", function(self, button)
+        if self.kind == "folder" then
+            if button == "RightButton" then
+                UI:AskRemoveFolder(self.folderKey)
+            elseif IsShiftKeyDown() then
+                PL:PlayFolder(self.folderKey)
+            else
+                PL:ToggleFolder(self.folderKey)
+            end
+            return
+        end
         if button == "RightButton" then
             PL:Remove(self.entryId)
             return
@@ -799,13 +854,46 @@ function UI:CreateRow()
         UI:RenderRows()
         UI:UpdateNowPlaying()
     end)
-    row:SetScript("OnDoubleClick", function(self) PL:Play(self.entryId) end)
+    row:SetScript("OnDoubleClick", function(self)
+        -- The game sends a quick second click here instead of to OnClick: on a folder it is just
+        -- another click.
+        if self.kind == "folder" then return PL:ToggleFolder(self.folderKey) end
+        PL:Play(self.entryId)
+    end)
     row:SetScript("OnDragStart", function(self) UI:BeginDrag(self) end)
     row:SetScript("OnDragStop", function() UI:EndDrag(true) end)
     return row
 end
 
+function UI:AskRemoveFolder(key)
+    if not key then return end
+    local n = #PL:FolderEntries(key)
+    if n == 0 then return end
+    StaticPopup_Show("SPOKENPLAYLIST_REMOVE_FOLDER", n == 1 and "1 line" or (n .. " lines"), PL:FolderName(key), key)
+end
+
+local function Lines(n) return n == 1 and "1 line" or (n .. " lines") end
+
+function UI:FolderTooltip(row)
+    local folder = row.folder
+    if not folder then return end
+    GameTooltip:SetOwner(row, "ANCHOR_NONE")
+    GameTooltip:SetPoint("TOPRIGHT", row, "TOPLEFT", -8, 0)
+    GameTooltip:SetText(folder.name, 1, 1, 1)
+    local total = 0
+    for _, e in ipairs(folder.entries) do total = total + (tonumber(e.length) or 0) end
+    GameTooltip:AddLine(("%s  ·  %s"):format(Lines(#folder.entries), Duration(total)), TIP_DIM[1], TIP_DIM[2], TIP_DIM[3])
+    if folder.key == PL.NO_ZONE then
+        GameTooltip:AddLine("Kept before the playlist noted zones.", TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3], true)
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Click: open or close  ·  Shift-click: play it all", TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3])
+    GameTooltip:AddLine("Right-click: remove its lines", TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3])
+    GameTooltip:Show()
+end
+
 function UI:RowTooltip(row)
+    if row.kind == "folder" then return self:FolderTooltip(row) end
     local entry = PL:Get(row.entryId)
     if not entry then return end
     local head, sub = Title(entry)
@@ -821,6 +909,9 @@ function UI:RowTooltip(row)
         GameTooltip:AddLine(text, TIP_TEXT[1], TIP_TEXT[2], TIP_TEXT[3], true)
     end
     GameTooltip:AddLine(" ")
+    local where = entry.subzone and entry.zone and entry.subzone ~= entry.zone
+        and (entry.subzone .. ", " .. entry.zone) or entry.zone
+    if where then GameTooltip:AddLine(where, TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3]) end
     GameTooltip:AddLine(("%s  ·  %s  ·  %s"):format(entry.sourceTitle or "Spoken", Duration(entry.length), Ago(entry.addedAt)),
         TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3])
     GameTooltip:AddLine("Double-click: play  ·  Shift-click: play from here", TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3])
@@ -828,7 +919,16 @@ function UI:RowTooltip(row)
     GameTooltip:Show()
 end
 
+function UI:PaintFolder(row)
+    local over = row:IsMouseOver() and not self.drag
+    row.hl:SetColorTexture(Ink(over and 0.10 or 0.06))
+    row.bar:Hide()
+    row.folderRemove:SetShown(over)
+    row:SetAlpha(1)
+end
+
 function UI:PaintRow(row)
+    if row.kind == "folder" then return self:PaintFolder(row) end
     local id = row.entryId
     if not id then return end
     local playing = PL:NowPlayingId() == id
@@ -857,11 +957,53 @@ function UI:PaintRow(row)
     row.play.tip = playing and (paused and "Resume" or "Pause") or "Play this line"
 
     local index = row.index or 0
-    row.up:SetEnabled(index > 1)
-    row.down:SetEnabled(index < PL:Count())
+    row.up:SetEnabled(PL:Neighbour(index, -1) ~= nil)
+    row.down:SetEnabled(PL:Neighbour(index, 1) ~= nil)
 end
 
-function UI:BindRow(row, entry, index)
+-- Shows a row's line parts or its folder parts.
+local LINE_PARTS = { "play", "time" }
+local FOLDER_PARTS = { "chevron", "folderIcon", "folderPlay" }
+local function Wear(row, kind, indent)
+    if row.kind ~= kind or row.indent ~= indent then
+        row.kind, row.indent = kind, indent
+        for _, part in ipairs(LINE_PARTS) do row[part]:SetShown(kind == "line") end
+        for _, part in ipairs(FOLDER_PARTS) do row[part]:SetShown(kind == "folder") end
+        if kind ~= "folder" then row.folderRemove:Hide() end
+        if kind ~= "line" then row.actions:Hide(); row.grip:Hide() end
+        row.title:ClearAllPoints()
+        if kind == "folder" then
+            row.title:SetPoint("TOPLEFT", row.folderIcon, "TOPRIGHT", 8, 1)
+            row.title:SetPoint("RIGHT", row.folderRemove, "LEFT", -8, 0)
+        else
+            row.play:SetPoint("LEFT", 14 + indent, 0)
+            row.grip:SetPoint("LEFT", 3 + indent, 0)
+            row.title:SetPoint("TOPLEFT", row.play, "TOPRIGHT", 8, -1)
+            row.title:SetPoint("RIGHT", row.time, "LEFT", -8, 0)
+        end
+    end
+end
+
+function UI:BindFolder(row, item)
+    Wear(row, "folder", 0)
+    local folder = item.folder
+    row.entryId, row.index, row.folderKey, row.folder = nil, nil, folder.key, folder
+    SetIcon(row.chevron, item.open and "down" or "right")
+    row.chevron:SetVertexColor(unpack(DIM))
+    row.folderIcon:SetVertexColor(A[1], A[2], A[3])
+    row.title:SetText(Hex(TEXT) .. folder.name .. "|r")
+    local sub = Lines(#folder.entries)
+    if folder.key ~= PL.NO_ZONE and folder.key == PL:CurrentZone() then
+        sub = sub .. "  ·  " .. Hex(A) .. "you are here|r"
+    end
+    row.sub:SetText(sub)
+    self:PaintFolder(row)
+end
+
+function UI:BindRow(row, entry, index, inFolder)
+    if inFolder == nil then inFolder = row.indent and row.indent > 0 end
+    Wear(row, "line", inFolder and FOLDER_INDENT or 0)
+    row.folderKey, row.folder = nil, nil
     row.entryId, row.index = entry.id, index
     local head, sub = Title(entry)
     local playing = PL:NowPlayingId() == entry.id
@@ -877,33 +1019,35 @@ end
 function UI:RenderRows()
     if not self.frame:IsShown() or self.settingsShown then return end
     local visible = self:VisibleRows()
-    local count = PL:Count()
-    local overflow = count > visible
+    local view = self:View()
+    local overflow = #view > visible
     self.offset = math.max(0, math.min(self:MaxOffset(), self.offset))
     local width = self.list:GetWidth() - (overflow and 12 or 0)
 
     for i = 1, visible do
         local row = self.rows[i] or self:CreateRow()
         self.rows[i] = row
-        local index = self.offset + i
-        local entry = PL.entries[index]
+        local item = view[self.offset + i]
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", self.list, "TOPLEFT", 0, -(i - 1) * ROW_H)
         row:SetWidth(width)
-        if entry then
-            self:BindRow(row, entry, index)
+        if item and item.kind == "folder" then
+            self:BindFolder(row, item)
+            row:Show()
+        elseif item then
+            self:BindRow(row, item.entry, item.index, item.folder ~= nil)
             row:Show()
         else
-            row.entryId, row.index = nil, nil
+            row.entryId, row.index, row.folderKey, row.folder = nil, nil, nil, nil
             row:Hide()
         end
     end
     for i = visible + 1, #self.rows do
-        self.rows[i].entryId = nil
+        self.rows[i].entryId, self.rows[i].folderKey = nil, nil
         self.rows[i]:Hide()
     end
 
-    self.empty:SetShown(count == 0)
+    self.empty:SetShown(PL:Count() == 0)
     self.scrollbar:SetShown(overflow)
     self.settingScroll = true
     self.scrollbar:SetMinMaxValues(0, self:MaxOffset())
@@ -916,9 +1060,21 @@ end
 --------------------------------------------------------------------------------
 
 function UI:BeginDrag(row)
-    if not row.entryId or self.drag then return end
+    if row.kind ~= "line" or not row.entryId or self.drag then return end
+    -- A line lands among its own folder's lines (all of them, with folders off): the view slots
+    -- from its folder's first line to its last.
+    local view, from, first, last = self:View(), nil, nil, nil
+    local key = PL:Grouped() and PL:FolderKey(PL:Get(row.entryId)) or nil
+    for i, item in ipairs(view) do
+        if item.kind == "line" and (key == nil or item.folder == key) then
+            first = first or i
+            last = i
+            if item.entry.id == row.entryId then from = i end
+        end
+    end
+    if not from then return end
     GameTooltip:Hide()
-    self.drag = { id = row.entryId, from = PL:IndexOf(row.entryId), lastScroll = 0 }
+    self.drag = { id = row.entryId, from = from, first = first, last = last, lastScroll = 0 }
     self.ghost:SetWidth(row:GetWidth())
     self.ghost.text:SetText(row.title:GetText())
     self.ghost:Show()
@@ -949,13 +1105,16 @@ function UI:UpdateDrag()
         end
     end
 
+    -- The view position the line would land before, kept inside its folder.
     local slot = math.floor(rel / ROW_H + 0.5)
-    slot = math.max(0, math.min(math.min(visible, PL:Count() - self.offset), slot))
-    drag.to = self.offset + slot + 1
+    slot = math.max(0, math.min(visible, slot))
+    drag.to = math.max(drag.first, math.min(drag.last + 1, self.offset + slot + 1))
+    local shownSlot = drag.to - self.offset - 1
 
     self.dropLine:ClearAllPoints()
-    self.dropLine:SetPoint("TOPLEFT", list, "TOPLEFT", 8, -(slot * ROW_H) + 1)
-    local valid = drag.from and drag.to ~= drag.from and drag.to ~= drag.from + 1
+    self.dropLine:SetPoint("TOPLEFT", list, "TOPLEFT", 8, -(shownSlot * ROW_H) + 1)
+    local valid = drag.to ~= drag.from and drag.to ~= drag.from + 1
+        and shownSlot >= 0 and shownSlot <= visible
     self.dropLine:SetShown(valid)
 
     local y = math.max(0, math.min(height - ROW_H, rel - ROW_H / 2))
@@ -971,8 +1130,17 @@ function UI:EndDrag(drop)
     self.ghost:Hide()
     self.dropLine:Hide()
     local from = PL:IndexOf(drag.id)
-    if drop and from and drag.to then
-        PL:Move(from, drag.to)
+    local to
+    if drop and from and drag.to and drag.to ~= drag.from and drag.to ~= drag.from + 1 then
+        -- From a place in the view to a place in the whole list: before the line it lands on,
+        -- or just after the folder's last line.
+        local view = self:View()
+        local target = view[math.min(drag.to, drag.last)]
+        local at = target and target.kind == "line" and PL:IndexOf(target.entry.id)
+        if at then to = drag.to > drag.last and at + 1 or at end
+    end
+    if to then
+        PL:Move(from, to)
     else
         self:RenderRows()
     end
@@ -1093,6 +1261,8 @@ function UI:BuildSettings()
     Option("Keep one copy of a repeated line", "replaceRepeats",
         "Hearing a line again moves it to the newest place instead of adding it twice.")
     Option("Scroll to new lines", "followNew")
+    Option("Folders by zone", "byZone",
+        "Lines go in a folder for the zone they were heard in. Off: one list.")
 
     y = y - 10
     Heading("Window")
@@ -1273,16 +1443,18 @@ function UI:OnChange(what, entry)
         if not self.frame:IsShown() then return end
         self:UpdateNowPlaying()
         for _, row in ipairs(self.rows) do
-            if row:IsShown() and row.entryId then
+            if row:IsShown() and row.kind == "line" and row.entryId then
                 local e, index = PL:Get(row.entryId)
                 if e then self:BindRow(row, e, index) end
             end
         end
         return
     end
+    -- Anything else may change what is listed.
+    self:Dirty()
     if what == "added" and entry and PL.settings.followNew and not self.drag then
         self:Refresh()
-        self:EnsureVisible(PL:IndexOf(entry.id))
+        self:EnsureVisible(self:ViewIndexOf(entry.id))
         return
     end
     if what == "settings" and entry == "opacity" then

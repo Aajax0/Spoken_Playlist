@@ -113,6 +113,9 @@ function Options:Build(Layout)
         "Hearing a line again moves it to the newest place instead of adding it twice.",
         Get("replaceRepeats"), Set("replaceRepeats"))
     layout:Checkbox("Scroll to new lines", nil, Get("followNew"), Set("followNew"))
+    layout:Checkbox("Folders by zone",
+        "Lines go in a folder for the zone they were heard in, so you can replay a zone's lines from anywhere. Off: one list.",
+        Get("byZone"), Set("byZone"))
 
     local parts = PL:SpokenParts()
     if #parts > 0 then

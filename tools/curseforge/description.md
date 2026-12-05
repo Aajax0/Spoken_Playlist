@@ -12,6 +12,7 @@ Made and tested on WoW Forever. It also installs on Classic Era and Anniversary.
 - **Replay anything.** Play a single line, or play from a line to the end of the list.
 - **Sounds like Spoken.** Replays go through Spoken's own queue, so they keep its subtitles, portrait and music ducking, and never talk over a line Spoken is reading.
 - **Yours to arrange.** Drag lines to reorder them, remove the ones you don't want, and choose how many to keep: 10 to 1000, or no limit.
+- **Folders by zone.** Lines are sorted into a folder for each zone, so you can replay a zone's lines from anywhere.
 - **Pick what is kept.** Choose which parts of Spoken are recorded: quests, gossip, places, books, bosses.
 
 ## Opening the playlist

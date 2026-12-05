@@ -27,6 +27,7 @@ local DEFAULTS = {
     spokenButton = true,    -- a Playlist button beside the line in Spoken's own player
     theme = "spoken",       -- the window's look: a key of UI.THEMES
     opacity = 1,            -- of the window's background, OPACITY_MIN..1; the text never fades
+    byZone = true,          -- lines in a folder for each zone they were heard in
     ignore = {},            -- [sourceKey] = true: lines from that part of Spoken are not kept
 }
 
@@ -71,6 +72,8 @@ function PL:InitDB()
     if type(db.settings.ignore) ~= "table" then db.settings.ignore = {} end
     -- LibDBIcon's own table: it keeps the button's place (minimapPos) and `hide` here.
     if type(db.minimap) ~= "table" then db.minimap = {} end
+    -- [folder key] = true (open) / false (closed); a folder never toggled has no entry.
+    if type(db.open) ~= "table" then db.open = {} end
     db.nextId = tonumber(db.nextId) or 1
     -- Drop anything a broken save left that cannot be played.
     for i = #db.entries, 1, -1 do
@@ -134,6 +137,25 @@ local function IsOurs(clip)
     return clip.playlistId ~= nil or (type(clip.source) == "table" and clip.source.key == SOURCE_KEY)
 end
 
+local function Named(text)
+    if type(text) == "string" and text ~= "" then return text end
+end
+
+--- The zone the player is in: its name as the game shows it ("Elwynn Forest", or a dungeon's).
+function PL:CurrentZone()
+    return Named(GetRealZoneText and GetRealZoneText()) or Named(GetZoneText and GetZoneText())
+end
+
+--- Which zone a line belongs to. Spoken Places reads a place's lore, which can be of a zone the
+--- player is not in (it plays from the world map), and names that zone in its header; every
+--- other line belongs where the player heard it.
+function PL:ZoneOf(clip, present)
+    if type(clip.source) == "table" and clip.source.key == "places" and Named(present.header) then
+        return present.header
+    end
+    return self:CurrentZone()
+end
+
 function PL:Record(clip)
     if type(clip) ~= "table" or IsOurs(clip) or recorded[clip] then return end
     recorded[clip] = true
@@ -165,6 +187,8 @@ function PL:Record(clip)
         font = type(present.font) == "string" and present.font or nil,
         portrait = Copy(present.portrait),
         addedAt = time(),
+        zone = self:ZoneOf(clip, present),
+        subzone = Named(GetSubZoneText and GetSubZoneText()),
     }
     self.db.nextId = self.db.nextId + 1
 
@@ -225,12 +249,138 @@ function PL:Move(from, to)
     self:Changed("moved", entry)
 end
 
+--- The index of the next line (delta 1) or the previous one (-1) that shares the line's folder;
+--- with folders off, simply the next or previous line.
+function PL:Neighbour(index, delta)
+    local entry = self.entries[index]
+    if not entry then return nil end
+    local folder = self:FolderKey(entry)
+    local i = index + delta
+    while self.entries[i] do
+        if not self:Grouped() or self:FolderKey(self.entries[i]) == folder then return i end
+        i = i + delta
+    end
+end
+
+--- One step up or down. With folders on, a line moves among its own folder's lines.
 function PL:MoveBy(id, delta)
     local index = self:IndexOf(id)
     if not index then return end
-    local target = index + delta
-    if target < 1 or target > #self.entries then return end
+    local target = self:Neighbour(index, delta)
+    if not target then return end
     self:Move(index, delta > 0 and target + 1 or target)
+end
+
+--------------------------------------------------------------------------------
+-- Folders: the lines grouped by the zone they were heard in
+--------------------------------------------------------------------------------
+
+-- Lines kept before zones were recorded (before 1.1.0) have none.
+PL.NO_ZONE = ""
+PL.NO_ZONE_NAME = "Earlier lines"
+
+function PL:Grouped() return self.settings.byZone ~= false end
+
+function PL:FolderKey(entry) return entry.zone or self.NO_ZONE end
+
+function PL:FolderName(key)
+    if key == self.NO_ZONE then return self.NO_ZONE_NAME end
+    return key
+end
+
+--- The folders, each { key, name, entries = { ... } } with its lines in list order. Ordered by
+--- their newest line, the way the lines are: newest last, or newest first with "Add new lines
+--- at the top".
+function PL:Folders()
+    local byKey, folders = {}, {}
+    for _, entry in ipairs(self.entries) do
+        local key = self:FolderKey(entry)
+        local folder = byKey[key]
+        if not folder then
+            folder = { key = key, name = self:FolderName(key), entries = {}, newest = 0 }
+            byKey[key] = folder
+            folders[#folders + 1] = folder
+        end
+        folder.entries[#folder.entries + 1] = entry
+        if entry.id > folder.newest then folder.newest = entry.id end
+    end
+    local top = self.settings.newestOnTop
+    table.sort(folders, function(a, b)
+        -- "Earlier lines" stays at the far end from new lines.
+        if (a.key == self.NO_ZONE) ~= (b.key == self.NO_ZONE) then
+            if top then return b.key == self.NO_ZONE end
+            return a.key == self.NO_ZONE
+        end
+        if top then return a.newest > b.newest end
+        return a.newest < b.newest
+    end)
+    return folders
+end
+
+--- Whether a folder is open. One the player has never opened or closed is open while they are
+--- in its zone and closed otherwise, so the list starts as a tidy list of zones with the current
+--- one open.
+function PL:IsOpen(key)
+    local saved = self.db.open[key]
+    if saved ~= nil then return saved end
+    return key == self:CurrentZone()
+end
+
+function PL:SetOpen(key, open)
+    self.db.open[key] = open and true or false
+    self:Changed("folders", key)
+end
+
+function PL:ToggleFolder(key) self:SetOpen(key, not self:IsOpen(key)) end
+
+--- What the window lists, top to bottom: { kind = "line", entry, index } for each line shown,
+--- and with folders on, { kind = "folder", folder, open } before each folder's lines.
+function PL:View()
+    local view = {}
+    if not self:Grouped() then
+        for i, entry in ipairs(self.entries) do
+            view[#view + 1] = { kind = "line", entry = entry, index = i }
+        end
+        return view
+    end
+    local indexOf = {}
+    for i, entry in ipairs(self.entries) do indexOf[entry] = i end
+    for _, folder in ipairs(self:Folders()) do
+        local open = self:IsOpen(folder.key)
+        view[#view + 1] = { kind = "folder", folder = folder, open = open }
+        if open then
+            for _, entry in ipairs(folder.entries) do
+                view[#view + 1] = { kind = "line", entry = entry, index = indexOf[entry], folder = folder.key }
+            end
+        end
+    end
+    return view
+end
+
+function PL:FolderEntries(key)
+    local list = {}
+    for _, entry in ipairs(self.entries) do
+        if self:FolderKey(entry) == key then list[#list + 1] = entry end
+    end
+    return list
+end
+
+--- Removes every line in a folder.
+function PL:RemoveFolder(key)
+    local nowId = self:IsReplaying() and self:NowPlayingId()
+    local removed = 0
+    for i = #self.entries, 1, -1 do
+        local entry = self.entries[i]
+        if self:FolderKey(entry) == key then
+            if entry.id == nowId then self:Stop() end
+            if self.selected == entry.id then self.selected = nil end
+            table.remove(self.entries, i)
+            removed = removed + 1
+        end
+    end
+    self.db.open[key] = nil
+    if removed > 0 then self:Changed("removed") end
+    return removed
 end
 
 function PL:Clear()
@@ -313,19 +463,48 @@ function PL:Play(id)
     self:Changed("playback")
 end
 
---- Plays the list in order from `id` (the selected line, or the first) to the end.
-function PL:PlayFrom(id)
-    local start = (id and self:IndexOf(id)) or 1
-    local first = self.entries[start]
+--- Plays `list` (entries) in order: the first now, the rest queued behind it.
+function PL:PlayList(list)
+    local first = list[1]
     if not first then return end
-    if not self.source then return self.Fallback:PlayFrom(start) end
+    if not self.source then return self.Fallback:PlayList(list) end
     self.source:StopAll()
     local ok, why = self.source:PlayNow(self:MakeClip(first))
     if not ok then return Refused(why) end
-    for i = start + 1, #self.entries do
-        self.source:Enqueue(self:MakeClip(self.entries[i]), true)
+    for i = 2, #list do
+        self.source:Enqueue(self:MakeClip(list[i]), true)
     end
     self:Changed("playback")
+end
+
+--- Plays from `id` (the selected line, or the first) to the end. With folders on, that is to
+--- the end of the line's folder; with no line given, every folder in the order shown.
+function PL:PlayFrom(id)
+    local list = {}
+    if self:Grouped() then
+        local entry = id and self:Get(id)
+        if entry then
+            local key, started = self:FolderKey(entry), false
+            for _, e in ipairs(self:FolderEntries(key)) do
+                if e == entry then started = true end
+                if started then list[#list + 1] = e end
+            end
+        else
+            for _, folder in ipairs(self:Folders()) do
+                for _, e in ipairs(folder.entries) do list[#list + 1] = e end
+            end
+        end
+    else
+        local start = (id and self:IndexOf(id)) or 1
+        for i = start, #self.entries do list[#list + 1] = self.entries[i] end
+    end
+    self:PlayList(list)
+end
+
+--- Plays every line in a folder, in order.
+function PL:PlayFolder(key)
+    self.selected = nil
+    self:PlayList(self:FolderEntries(key))
 end
 
 function PL:Stop()
@@ -450,10 +629,10 @@ function Fallback:Play(entry)
     self:PlayEntry(entry)
 end
 
-function Fallback:PlayFrom(start)
+function Fallback:PlayList(list)
     wipe(self.queue)
-    for i = start + 1, #PL.entries do self.queue[#self.queue + 1] = PL.entries[i] end
-    self:PlayEntry(PL.entries[start])
+    for i = 2, #list do self.queue[#self.queue + 1] = list[i] end
+    self:PlayEntry(list[1])
 end
 
 --------------------------------------------------------------------------------
@@ -735,7 +914,14 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
+-- A new zone: the folder of the zone left closes and the new one opens (where the player has not
+-- opened or closed them by hand).
+events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 events:SetScript("OnEvent", function(self, event, name)
+    if event == "ZONE_CHANGED_NEW_AREA" then
+        if PL.db and PL:Grouped() then PL:Changed("folders") end
+        return
+    end
     if event == "PLAYER_LOGIN" then
         -- Every add-on has loaded, so every part of Spoken is there to list on the page, and it
         -- is still before Spoken registers the parts' pages together on entering the world.

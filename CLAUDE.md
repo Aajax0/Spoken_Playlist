@@ -10,7 +10,7 @@ reorder, trim and remove from.
 - **Target game:** WoW: Forever, Interface `16001`. Classic Era `11509` and TBC Anniversary `20506`
   are also listed in the TOC because Spoken supports them, but Forever is the one that matters.
 - **Owner:** Aajax (the user), who plays WoW: Forever with Spoken installed.
-- **Status:** v1.0.0, the first public version (see Releasing; in development these were: 1.3.1 made the Spoken-matching look the default, 1.3.2 the gold logo, 1.4.0 background opacity and a more distinct player strip; the user has seen the Spoken look and the logo in game and likes them). 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
+- **Status:** v1.1.0 written (folders by zone), not yet released or seen in game. v1.0.0 is the first public version (see Releasing; in development these were: 1.3.1 made the Spoken-matching look the default, 1.3.2 the gold logo, 1.4.0 background opacity and a more distinct player strip; the user has seen the Spoken look and the logo in game and likes them). 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
   looks and the subtitle-row button; 1.3.0 the settings tab on Spoken's page. The user has loaded
   it in game (recording works, and the 1.1.0 button did not show because their Spoken uses the
   subtitle style). **The looks, the subtitle button and the settings tab have only been checked by
@@ -52,7 +52,8 @@ either. The repo root is the add-on folder; non-add-on files (`tools/`, `tests/`
 excluded from `-Copy` by the lists at the top of the script.
 
 **Icon atlas order** (index = row * 8 + column), from `ICONS` in UI.lua: `play 0, pause 1, stop 2,
-close 3, gear 4, up 5, down 6, grip 7, wave 8, resize 9, trash 10, playall 11`. The TGAs are 32-bit
+close 3, gear 4, up 5, down 6, grip 7, wave 8, resize 9, trash 10, playall 11, right 12, folder 13`
+(12 is the down chevron turned a quarter; 13 a folder outline; 14-15 are free). The TGAs are 32-bit
 uncompressed with a bottom-left origin (descriptor `0x08`). They were generated with a PIL script.
 If you add icons, keep the atlas size a power of two and the same TGA format.
 
@@ -182,6 +183,23 @@ it before changing any integration code.**
     if there is no page or the game will not open it, it falls back to the settings panel inside
     the window (`UI:BuildSettings`), which is kept for that reason. **Add any new setting in both
     places**, plus `DEFAULTS` in Core.lua.
+
+13. **Folders by zone** (setting `byZone`, default on; the user asked for it in 1.1.0 to replay a
+    zone's lines from elsewhere). Each entry stores `zone` (`GetRealZoneText()` when heard;
+    for source `places`, `present.header`, the zone the lore is about) and `subzone`. Entries from
+    before 1.1.0 have no zone: folder key `PL.NO_ZONE` (""), shown as "Earlier lines".
+    - Folders are not stored: `PL:Folders()` groups `PL.entries` by `PL:FolderKey(entry)`, ordered
+      by each folder's newest id (newest last, or first with `newestOnTop`). `PL.entries` stays one
+      flat list, so trimming, ids and saved data are unchanged.
+    - Open/closed is `SpokenPlaylistDB.open[key]`; never toggled (nil) means open only while it is
+      the current zone. `ZONE_CHANGED_NEW_AREA` fires `Changed("folders")`.
+    - `PL:View()` flattens to `{kind="folder"|"line"}` items; the window renders the view (rows
+      switch parts with `Wear`) and caches it in `UI.view`, cleared by `UI:Dirty()` on every
+      non-playback change, so scrolling does not rebuild it.
+    - Lines move only within their folder: `PL:Neighbour` for up/down, and drag clamps the drop to
+      the folder's view range and maps it back to a global `PL:Move`.
+    - `PL:PlayFolder(key)`, and `PL:PlayFrom(id)` stops at the end of the line's folder when
+      grouped. Both go through `PL:PlayList(entries)` (fallback: `Fallback:PlayList`).
 
 ## Naming, compared with Spoken's own add-ons
 
