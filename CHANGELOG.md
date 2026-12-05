@@ -13,8 +13,9 @@
 - Lines kept before this version are given zones too, the first time you log in: zone lore by its
   map, lines an NPC spoke by where that NPC is (if you have Questie), quest lines by the quest's
   zone, and anything else by the line heard nearest in time. Every line ends up in a zone.
-- **Shorter tooltips.** Hovering a line shows just its title, zone, length and when you heard it.
-  Turn on "Full text on hover" in the settings to see the whole line again.
+- **Tooltips are optional, and off by default.** Turn on "Tooltips on lines" in the settings to
+  see a short one (title, zone, length, when you heard it) on hovering a line or folder, and
+  "Full text on hover" for the whole line.
 
 ## 1.0.0
 

@@ -52,7 +52,7 @@ Open the window any of these ways:
 | Stop | The stop button at the top |
 | Reorder | Drag a row, or use the ˄ ˅ buttons that show when you hover over it |
 | Remove | The ✕ on hover, or right-click the row |
-| Read the whole line | Hover over the row, with **Full text on hover** on |
+| Read the whole line | Hover over the row, with **Tooltips on lines** and **Full text on hover** on |
 | Clear everything | **Clear** at the bottom |
 
 ### Folders by zone
@@ -80,7 +80,7 @@ in, from the most certain source it has:
 3. A quest line goes under the quest's zone, from Spoken Quests.
 4. Anything else takes the zone of the line heard nearest in time.
 
-With **Full text on hover** on, a line's tooltip says which of these placed it.
+With **Tooltips on lines** and **Full text on hover** on, a line's tooltip says which of these placed it.
 
 Replays go through Spoken's own queue, so they keep Spoken's subtitles, portrait and music
 ducking, and they never talk over a line Spoken is reading. A replayed line is not added to
@@ -108,7 +108,8 @@ same settings inside the playlist window instead.)
 - **Keep one copy of a repeated line:** hearing a line again moves it to the newest place instead of adding a duplicate.
 - **Scroll to new lines.**
 - **Folders by zone:** off by default; on sorts the lines into a folder per zone.
-- **Full text on hover:** off by default, so hovering a line shows only its title, zone and length.
+- **Tooltips on lines:** off by default. On, hovering a line or folder shows a short tooltip: title, zone, length.
+- **Full text on hover:** with tooltips on, the tooltip shows the line's whole text too.
 - **Minimap button:** show or hide the Playlist minimap button (also `/spl minimap`).
 - **Button on Spoken's player:** show or hide the Playlist button on Spoken's subtitles and windows.
 - **Keep lines from:** choose which parts of Spoken (Quests, Gossip, Places, Books, Bosses…) are recorded.

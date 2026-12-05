@@ -895,6 +895,8 @@ function UI:FolderTooltip(row)
 end
 
 function UI:RowTooltip(row)
+    -- Only when asked for ("Tooltips on lines"): it covered the game.
+    if not PL.settings.tooltips then return end
     if row.kind == "folder" then return self:FolderTooltip(row) end
     local entry = PL:Get(row.entryId)
     if not entry then return end
@@ -1294,8 +1296,10 @@ function UI:BuildSettings()
     Option("Scroll to new lines", "followNew")
     Option("Folders by zone", "folders",
         "Lines go in a folder for the zone they were heard in. Off: one list.")
+    Option("Tooltips on lines", "tooltips",
+        "Hovering a line or a folder shows a tooltip: its title, zone and length.")
     Option("Full text on hover", "fullTooltips",
-        "Off: hovering a line shows only its title, zone and length. On: its whole text too.")
+        "With tooltips on, a line's tooltip shows its whole text too.")
 
     y = y - 10
     Heading("Window")

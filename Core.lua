@@ -30,7 +30,8 @@ local DEFAULTS = {
     -- A folder for each zone. Off by default (the user's choice). Named `folders`, not the
     -- first build's `byZone`, which saved as on: a new name lets the new default apply.
     folders = false,
-    fullTooltips = false,   -- hovering a line shows its whole text; off: a two-line tooltip
+    tooltips = false,       -- a tooltip on hovering a line or folder (the user found it in the way)
+    fullTooltips = false,   -- with tooltips on: a line's whole text; off: a two-line tooltip
     ignore = {},            -- [sourceKey] = true: lines from that part of Spoken are not kept
 }
 

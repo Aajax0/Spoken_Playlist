@@ -336,6 +336,8 @@ local layoutObj = {
     Button = function(_, label, width, onClick) local r = Row("button", label); r.click = onClick; return r end,
     Key = function(_, label, read, set) local r = Row("key", label, read); r.set = set; return r end,
     Requires = function(_, row, applies) row.applies = applies end,
+    Indent = function() end,
+    Outdent = function() end,
     Defaults = function(_, onClick) resetClick = onClick end,
     Refresh = function() end,
     Height = function() return 500 end,
@@ -600,7 +602,14 @@ do
     local realSetText, realAddLine = GameTooltip.SetText, GameTooltip.AddLine
     GameTooltip.SetText = function(_, text) tip = { text } end
     GameTooltip.AddLine = function(_, text) tip[#tip + 1] = text end
-    check("tooltip: short by default", PL.settings.fullTooltips == false)
+    check("tooltip: none by default", PL.settings.tooltips == false)
+    tip = {}
+    UI:RowTooltip(lineRow)
+    UI:RowTooltip(folderRow)
+    check("tooltip: hovering a line or folder shows nothing while tooltips are off", #tip == 0)
+    byLabel["Tooltips on lines"].write(true)
+    check("tooltip: the setting turns them on, short by default", PL.settings.tooltips == true and PL.settings.fullTooltips == false
+        and byLabel["Full text on hover"].applies() == true)
     UI:RowTooltip(lineRow)
     check("tooltip: a line's is two lines, title then zone · length · when: " .. table.concat(tip, " | "),
         #tip == 2 and tip[1]:find("NPC", 1, true) and tip[2]:find("Elwynn Forest", 1, true) and tip[2]:find("0:03", 1, true))
@@ -614,6 +623,8 @@ do
     check("tooltip: Full text on hover brings back the text and the mouse hints", full > 4 and #tip > 2
         and byLabel["Full text on hover"] ~= nil)
     PL:SetSetting("fullTooltips", false)
+    byLabel["Tooltips on lines"].write(false)
+    check("tooltip: Full text on hover is greyed while tooltips are off", byLabel["Full text on hover"].applies() == false)
     GameTooltip.SetText, GameTooltip.AddLine = realSetText, realAddLine
 end
 

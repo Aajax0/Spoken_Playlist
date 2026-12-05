@@ -116,9 +116,15 @@ function Options:Build(Layout)
     layout:Checkbox("Folders by zone",
         "Lines go in a folder for the zone they were heard in, so you can replay a zone's lines from anywhere. Off: one list.",
         Get("folders"), Set("folders"))
-    layout:Checkbox("Full text on hover",
-        "Off: hovering a line shows only its title, zone and length. On: its whole text and the mouse actions too.",
+    layout:Checkbox("Tooltips on lines",
+        "Hovering a line or a folder shows a tooltip: its title, zone and length. Off: no tooltip.",
+        Get("tooltips"), Set("tooltips"), refresh)
+    layout:Indent()
+    local full = layout:Checkbox("Full text on hover",
+        "The tooltip shows the line's whole text and the mouse actions too.",
         Get("fullTooltips"), Set("fullTooltips"))
+    layout:Outdent()
+    if full then layout:Requires(full, function() return PL.settings.tooltips == true end, "Tooltips on lines is off.") end
 
     local parts = PL:SpokenParts()
     if #parts > 0 then
