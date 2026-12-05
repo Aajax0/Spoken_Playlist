@@ -803,9 +803,8 @@ function UI:CreateRow()
     row.chevron:SetSize(12, 12)
     row.chevron:SetPoint("LEFT", 10, 0)
     row.folderIcon = row:CreateTexture(nil, "ARTWORK")
-    row.folderIcon:SetSize(18, 18)
-    row.folderIcon:SetPoint("LEFT", 28, 0)
-    SetIcon(row.folderIcon, "folder")
+    row.folderIcon:SetSize(24, 24)
+    row.folderIcon:SetPoint("LEFT", 26, 0)
     row.folderPlay = IconButton(row, "playall", 26, "Play every line in this zone",
         function() if row.folderKey then PL:PlayFolder(row.folderKey) end end)
     row.folderPlay:SetPoint("RIGHT", -10, 0)
@@ -931,6 +930,8 @@ function UI:RowTooltip(row)
         where = where .. " (the quest's zone)"
     elseif where and entry.zoneFrom == "npc" then
         where = where .. " (where the speaker is)"
+    elseif where and entry.zoneFrom == "here" then
+        where = where .. " (nothing told where it was heard)"
     end
     if where then GameTooltip:AddLine(where, TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3], true) end
     GameTooltip:AddLine(("%s  ·  %s  ·  %s"):format(entry.sourceTitle or "Spoken", Duration(entry.length), Ago(entry.addedAt)),
@@ -1011,7 +1012,16 @@ function UI:BindFolder(row, item)
     row.entryId, row.index, row.folderKey, row.folder = nil, nil, folder.key, folder
     SetIcon(row.chevron, item.open and "down" or "right")
     row.chevron:SetVertexColor(unpack(DIM))
-    row.folderIcon:SetVertexColor(A[1], A[2], A[3])
+    -- The zone's own icon, as Spoken's Compendium shows it; a folder outline where it has none.
+    local texture, crop = PL:ZoneIcon(folder.name, folder.mapID)
+    if texture then
+        row.folderIcon:SetTexture(texture)
+        row.folderIcon:SetTexCoord(unpack(crop or { 0, 1, 0, 1 }))
+        row.folderIcon:SetVertexColor(1, 1, 1)
+    else
+        SetIcon(row.folderIcon, "folder")
+        row.folderIcon:SetVertexColor(A[1], A[2], A[3])
+    end
     row.title:SetText(Hex(TEXT) .. folder.name .. "|r")
     local sub = Lines(#folder.entries)
     if folder.key ~= PL.NO_ZONE and folder.key == PL:CurrentZone() then
@@ -1282,7 +1292,7 @@ function UI:BuildSettings()
     Option("Keep one copy of a repeated line", "replaceRepeats",
         "Hearing a line again moves it to the newest place instead of adding it twice.")
     Option("Scroll to new lines", "followNew")
-    Option("Folders by zone", "byZone",
+    Option("Folders by zone", "folders",
         "Lines go in a folder for the zone they were heard in. Off: one list.")
     Option("Full text on hover", "fullTooltips",
         "Off: hovering a line shows only its title, zone and length. On: its whole text too.")

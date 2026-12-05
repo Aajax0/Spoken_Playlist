@@ -474,8 +474,14 @@ check("a builder that fails leaves no page and no error thrown",
 --------------------------------------------------------------------------------
 -- Folders by zone (1.1.0)
 --------------------------------------------------------------------------------
-check("folders: on by default, and a Folders by zone row on Spoken's page",
-    PL.settings.byZone == true and byLabel["Folders by zone"] ~= nil)
+check("folders: off by default, and a Folders by zone row on Spoken's page",
+    PL.settings.folders == false and not PL:Grouped() and byLabel["Folders by zone"] ~= nil)
+byLabel["Folders by zone"].write(true)
+check("folders: the setting turns them on", PL.settings.folders == true and PL:Grouped())
+-- the first build's setting, saved as on, is dropped so the new default applies
+SpokenPlaylistDB.settings.byZone = true
+PL:InitDB()
+check("folders: the old byZone setting is dropped on load", PL.settings.byZone == nil and PL.settings.folders == true)
 
 PL:Clear()
 -- a line kept before zones were noted
@@ -636,13 +642,13 @@ check("folders: the new line is in the window", UI:ViewIndexOf(e5.id) ~= nil
     and UI:View()[UI:ViewIndexOf(e5.id)].kind == "line")
 
 -- off: one list as before
-PL:SetSetting("byZone", false)
+PL:SetSetting("folders", false)
 local flat = UI:View()
 local anyFolder = false
 for _, item in ipairs(flat) do if item.kind == "folder" then anyFolder = true end end
 check("folders off: one list, no folder rows", not anyFolder and #flat == PL:Count())
 check("folders off: moving is through the whole list again", PL:Neighbour(2, -1) == 1)
-PL:SetSetting("byZone", true)
+PL:SetSetting("folders", true)
 
 --------------------------------------------------------------------------------
 -- Zones for lines kept before 1.1.0 (backfill)
@@ -698,17 +704,36 @@ check("backfill: the NPC's place wins over the quest's zone", npcQuest.zone == "
 check("backfill: a QuestieDB lookup that fails is skipped, not fatal", broken.zone ~= nil)
 check("backfill: a line with nothing of its own takes the nearest line's zone, within 10 minutes",
     near.zone == "Duskwood" and near.zoneFrom == "nearby")
-check("backfill: nothing near enough: it stays in Earlier lines", far.zone == nil and sortOnly.zone == nil)
+check("backfill: a line far from the rest still takes the nearest line's zone", far.zone ~= nil and far.zoneFrom == "nearby"
+    and sortOnly.zone ~= nil)
 check("backfill: a line that has a zone is left alone", already.zone == "Duskwood" and already.zoneFrom == nil)
-check("backfill: a line with no time stays put", noTime.zone == nil)
-check("backfill: it says how many it placed", placed == 7)
+check("backfill: a line with no time takes the zone you are in", noTime.zone == "The Barrens" and noTime.zoneFrom == "here")
+check("backfill: it says how many it placed: " .. placed, placed == 10)
 check("backfill: running again changes nothing", PL:BackfillZones() == 0)
 
 -- QuestieDB not installed, Spoken Quests' compendium not loaded, no map names: nothing breaks
 LibQuestieDB, SpokenQuestsCompendium = nil, nil
 local lone = Old(12, { source = "gossip", key = "pqr", portrait = { creatureID = 3054 }, t = 99999 })
-check("backfill: without QuestieDB or the compendium it just places less",
-    pcall(PL.BackfillZones, PL) and lone.zone == nil)
+check("backfill: without QuestieDB or the compendium it places by time instead",
+    pcall(PL.BackfillZones, PL) and lone.zone ~= nil and lone.zoneFrom == "nearby")
+local noZoneLeft = true
+for _, e in ipairs(PL.entries) do if not e.zone then noZoneLeft = false end end
+check("backfill: no line is left without a zone, so there is no Earlier lines folder", noZoneLeft)
+-- zone icons: Spoken's own, by the zone's name or a map one of its lines was on
+Spoken.ZONE_ICONS = { [1413] = "Barrens", [1442] = "StonetalonMountains" }
+Spoken.ZoneIcon = function(_, map)
+    if map == 1413 then return [[Interface\AddOns\Spoken\Textures\Zones\Barrens]], { 0.08, 0.92, 0.08, 0.92 } end
+end
+local tex, crop = PL:ZoneIcon("The Barrens")
+check("icons: a zone's icon by its name", tex and tex:find("Barrens", 1, true) and crop[1] == 0.08)
+check("icons: by a line's map when the name is not one Spoken has", PL:ZoneIcon("Somewhere", 1413) ~= nil)
+check("icons: none where Spoken has none", PL:ZoneIcon("Nowhere") == nil)
+PL:SetSetting("folders", true)
+UI:Dirty(); UI:Refresh()
+local barrensRow
+for _, row in ipairs(UI.rows) do if row:IsShown() and row.kind == "folder" and row.folderKey == "The Barrens" then barrensRow = row end end
+check("icons: the folder row wears the zone's icon", barrensRow and barrensRow.folderIcon.texture
+    and barrensRow.folderIcon.texture:find("Barrens", 1, true))
 C_Map = nil
 check("backfill: without the map API it does nothing, without error", pcall(PL.BackfillZones, PL))
 

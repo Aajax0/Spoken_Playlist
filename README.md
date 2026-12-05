@@ -57,8 +57,10 @@ Open the window any of these ways:
 
 ### Folders by zone
 
-Lines are sorted into a folder for each zone you heard them in, so you can replay a zone's lines
-while you are somewhere else. Zone lore from Spoken Places goes under the zone it describes.
+Turn on **Folders by zone** in the settings (it is off by default) to sort the lines into a
+folder for each zone you heard them in, so you can replay a zone's lines while you are somewhere
+else. Each folder shows the zone's icon. Zone lore from Spoken Places goes under the zone it
+describes.
 
 | Action | How |
 |---|---|
@@ -68,8 +70,7 @@ while you are somewhere else. Zone lore from Spoken Places goes under the zone i
 | Remove a zone's lines | Right-click the folder (it asks first) |
 
 The folder of the zone you are in opens by itself; the others stay closed until you open them,
-and then stay as you left them. Moving a line keeps it inside its folder. Turn **Folders by
-zone** off in the settings for one plain list.
+and then stay as you left them. Moving a line keeps it inside its folder.
 
 Lines kept before version 1.1.0 didn't note a zone, so the playlist works one out when you log
 in, from the most certain source it has:
@@ -77,9 +78,9 @@ in, from the most certain source it has:
 1. Zone lore from Spoken Places names its map.
 2. A line an NPC spoke goes where that NPC is, if you have Questie (it reads QuestieDB).
 3. A quest line goes under the quest's zone, from Spoken Quests.
-4. Anything else takes the zone of the line heard nearest in time, within 10 minutes.
+4. Anything else takes the zone of the line heard nearest in time.
 
-With **Full text on hover** on, a line's tooltip says which of these placed it. Lines nothing can place stay in **Earlier lines**.
+With **Full text on hover** on, a line's tooltip says which of these placed it.
 
 Replays go through Spoken's own queue, so they keep Spoken's subtitles, portrait and music
 ducking, and they never talk over a line Spoken is reading. A replayed line is not added to
@@ -106,7 +107,7 @@ same settings inside the playlist window instead.)
 - **Add new lines at the top:** off by default, so new lines go to the bottom like a playlist.
 - **Keep one copy of a repeated line:** hearing a line again moves it to the newest place instead of adding a duplicate.
 - **Scroll to new lines.**
-- **Folders by zone:** on by default; off gives one list.
+- **Folders by zone:** off by default; on sorts the lines into a folder per zone.
 - **Full text on hover:** off by default, so hovering a line shows only its title, zone and length.
 - **Minimap button:** show or hide the Playlist minimap button (also `/spl minimap`).
 - **Button on Spoken's player:** show or hide the Playlist button on Spoken's subtitles and windows.

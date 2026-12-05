@@ -27,7 +27,9 @@ local DEFAULTS = {
     spokenButton = true,    -- a Playlist button beside the line in Spoken's own player
     theme = "spoken",       -- the window's look: a key of UI.THEMES
     opacity = 1,            -- of the window's background, OPACITY_MIN..1; the text never fades
-    byZone = true,          -- lines in a folder for each zone they were heard in
+    -- A folder for each zone. Off by default (the user's choice). Named `folders`, not the
+    -- first build's `byZone`, which saved as on: a new name lets the new default apply.
+    folders = false,
     fullTooltips = false,   -- hovering a line shows its whole text; off: a two-line tooltip
     ignore = {},            -- [sourceKey] = true: lines from that part of Spoken are not kept
 }
@@ -75,6 +77,7 @@ function PL:InitDB()
     if type(db.minimap) ~= "table" then db.minimap = {} end
     -- [folder key] = true (open) / false (closed); a folder never toggled has no entry.
     if type(db.open) ~= "table" then db.open = {} end
+    db.settings.byZone = nil
     db.nextId = tonumber(db.nextId) or 1
     -- Drop anything a broken save left that cannot be played.
     for i = #db.entries, 1, -1 do
@@ -163,6 +166,39 @@ local function PlacesMap(key)
     return tonumber(key:match("^z:(%d+)$") or key:match("^s:(%d+):"))
 end
 
+--- The map a line belongs to, for its folder's icon: a Places line's own map, otherwise the map
+--- the player is on.
+function PL:MapOf(clip)
+    if type(clip.source) == "table" and clip.source.key == "places" then
+        local map = tonumber(clip.mapID) or PlacesMap(clip.key)
+        if map then return map end
+    end
+    if C_Map and C_Map.GetBestMapForUnit then
+        local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
+        if ok then return tonumber(map) end
+    end
+end
+
+-- Zone name -> uiMapID, for every map Spoken has an icon for (Spoken.ZONE_ICONS). Built once.
+local iconMaps
+--- A zone's icon as Spoken draws it in its Compendium (Spoken:ZoneIcon, which falls back to a
+--- parent map's icon), and its texture crop. By the zone's name, else by a map one of its lines
+--- was on. Nil where Spoken has none to give.
+function PL:ZoneIcon(name, mapID)
+    if not (_G.Spoken and type(Spoken.ZoneIcon) == "function") then return nil end
+    if not iconMaps and type(Spoken.ZONE_ICONS) == "table" then
+        iconMaps = {}
+        for map in pairs(Spoken.ZONE_ICONS) do
+            local mapName = self:MapName(map)
+            if mapName and not iconMaps[mapName] then iconMaps[mapName] = map end
+        end
+    end
+    local map = (iconMaps and name and iconMaps[name]) or tonumber(mapID)
+    if not map then return nil end
+    local ok, texture, crop = pcall(Spoken.ZoneIcon, Spoken, map)
+    if ok and type(texture) == "string" then return texture, type(crop) == "table" and crop or nil end
+end
+
 --- Which zone a line belongs to. Spoken Places reads a place's lore, which can be of a zone the
 --- player is not in (it plays from the world map), so its line goes under that zone; every
 --- other line belongs where the player heard it.
@@ -177,9 +213,6 @@ end
 --------------------------------------------------------------------------------
 -- Zones for lines kept before 1.1.0, worked out once they can be
 --------------------------------------------------------------------------------
-
--- How far apart in time a line with no zone of its own may be from one with a zone, to take it.
-PL.NEARBY_SECONDS = 10 * 60
 
 --- An area's name, from its AreaTable id (what QuestieDB files NPCs under).
 function PL:AreaName(areaID)
@@ -204,12 +237,13 @@ end
 --- A line's zone from what the line itself says, or nil, most certain first: a Places line names
 --- its map; a line an NPC spoke has the NPC, whose place QuestieDB knows; a quest line has its
 --- quest, which Spoken Quests' compendium files under a zone (where the quest is, which is
---- nearly always where it was heard).
+--- nearly always where it was heard). Returns the zone, how it was found, and its map if known.
 function PL:KnownZone(entry)
     local key = entry.key
     if entry.source == "places" then
-        local zone = self:MapName(PlacesMap(key))
-        if zone then return zone, "map" end
+        local map = PlacesMap(key)
+        local zone = self:MapName(map)
+        if zone then return zone, "map", map end
     end
     local portrait = type(entry.portrait) == "table" and entry.portrait
     local npcZone = portrait and self:NpcZone(portrait.creatureID)
@@ -219,17 +253,19 @@ function PL:KnownZone(entry)
     if quest and type(compendium) == "table" and type(compendium.quests) == "table" then
         local info = compendium.quests[quest]
         local zones = type(info) == "table" and info.zones
-        local zone = type(zones) == "table" and self:MapName(zones[1])
-        if zone then return zone, "quest" end
+        local map = type(zones) == "table" and tonumber(zones[1])
+        local zone = map and self:MapName(map)
+        if zone then return zone, "quest", map end
     end
 end
 
---- Gives the lines kept without a zone the zone they most likely belong to. First what a line
---- says itself (PL:KnownZone); then, for the rest (books, objects, NPCs and quests no data has),
---- the zone of the line heard nearest in time, if one was heard within NEARBY_SECONDS:
---- lines are heard one after another where the player is. Such a line is marked
---- `zoneFrom = "nearby"`, and the window says the zone was worked out. Lines nothing places
---- stay in Earlier lines. Returns how many lines it placed.
+--- Gives every line without a zone the zone it most likely belongs to, so no line is left out of
+--- the folders. First what a line says itself (PL:KnownZone). Then, for the rest (books,
+--- objects, NPCs and quests no data has), the zone of the line heard nearest in time, however
+--- long ago: lines are heard one after another where the player is. Last, with nothing to go
+--- by at all, the zone the player is in now. Lines placed by time or by the player's zone are
+--- marked `zoneFrom = "nearby"` / `"here"`, and the full tooltip says so. Returns how many it
+--- placed. Runs again whenever a line could not be placed yet (no zone on a loading screen).
 function PL:BackfillZones()
     local missing = {}
     for _, entry in ipairs(self.entries) do
@@ -238,25 +274,27 @@ function PL:BackfillZones()
     if #missing == 0 then return 0 end
     local placed = 0
     for _, entry in ipairs(missing) do
-        local zone, from = self:KnownZone(entry)
+        local zone, from, map = self:KnownZone(entry)
         if zone then
             entry.zone, entry.zoneFrom = zone, from
+            if map and not entry.mapID then entry.mapID = map end
             placed = placed + 1
         end
     end
 
-    -- Every line with a zone, by the time it was heard.
+    -- Every line with a zone of its own, by the time it was heard.
     local timeline = {}
     for _, entry in ipairs(self.entries) do
-        if entry.zone and entry.zoneFrom ~= "nearby" and tonumber(entry.addedAt) then
+        if entry.zone and entry.zoneFrom ~= "nearby" and entry.zoneFrom ~= "here" and tonumber(entry.addedAt) then
             timeline[#timeline + 1] = entry
         end
     end
     table.sort(timeline, function(a, b) return a.addedAt < b.addedAt end)
+    local here = self:CurrentZone()
     for _, entry in ipairs(missing) do
         local at = tonumber(entry.addedAt)
         if not entry.zone and at and #timeline > 0 then
-            -- The last line at or before it, and the first after it (binary search).
+            -- The last line before it, and the first at or after it (binary search).
             local lo, hi = 1, #timeline
             while lo < hi do
                 local mid = math.floor((lo + hi) / 2)
@@ -267,15 +305,17 @@ function PL:BackfillZones()
                 local other = timeline[i]
                 if other then
                     local gap = math.abs(other.addedAt - at)
-                    if gap <= self.NEARBY_SECONDS and (not bestGap or gap < bestGap) then
-                        best, bestGap = other, gap
-                    end
+                    if not bestGap or gap < bestGap then best, bestGap = other, gap end
                 end
             end
             if best then
-                entry.zone, entry.zoneFrom = best.zone, "nearby"
+                entry.zone, entry.zoneFrom, entry.mapID = best.zone, "nearby", entry.mapID or best.mapID
                 placed = placed + 1
             end
+        end
+        if not entry.zone and here then
+            entry.zone, entry.zoneFrom = here, "here"
+            placed = placed + 1
         end
     end
     if placed > 0 then self:Changed("folders") end
@@ -314,6 +354,7 @@ function PL:Record(clip)
         portrait = Copy(present.portrait),
         addedAt = time(),
         zone = self:ZoneOf(clip, present),
+        mapID = self:MapOf(clip),
         subzone = Named(GetSubZoneText and GetSubZoneText()),
     }
     self.db.nextId = self.db.nextId + 1
@@ -334,6 +375,7 @@ function PL:Record(clip)
         table.insert(self.entries, entry)
     end
     liveEntry[clip] = entry.id
+    if not entry.zone then self:BackfillZones() end
     self:Trim()
     self:Changed("added", entry)
 end
@@ -405,7 +447,7 @@ end
 PL.NO_ZONE = ""
 PL.NO_ZONE_NAME = "Earlier lines"
 
-function PL:Grouped() return self.settings.byZone ~= false end
+function PL:Grouped() return self.settings.folders == true end
 
 function PL:FolderKey(entry) return entry.zone or self.NO_ZONE end
 
@@ -429,6 +471,8 @@ function PL:Folders()
         end
         folder.entries[#folder.entries + 1] = entry
         if entry.id > folder.newest then folder.newest = entry.id end
+        -- A map one of its lines was on, for its icon.
+        if not folder.mapID and entry.mapID then folder.mapID = entry.mapID end
     end
     local top = self.settings.newestOnTop
     table.sort(folders, function(a, b)
@@ -1045,7 +1089,10 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 events:SetScript("OnEvent", function(self, event, name)
     if event == "ZONE_CHANGED_NEW_AREA" then
-        if PL.db and PL:Grouped() then PL:Changed("folders") end
+        if PL.db then
+            pcall(PL.BackfillZones, PL)
+            if PL:Grouped() then PL:Changed("folders") end
+        end
         return
     end
     if event == "PLAYER_LOGIN" then

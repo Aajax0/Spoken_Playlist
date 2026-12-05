@@ -186,10 +186,17 @@ it before changing any integration code.**
     the window (`UI:BuildSettings`), which is kept for that reason. **Add any new setting in both
     places**, plus `DEFAULTS` in Core.lua.
 
-13. **Folders by zone** (setting `byZone`, default on; the user asked for it in 1.1.0 to replay a
-    zone's lines from elsewhere). Each entry stores `zone` (`GetRealZoneText()` when heard;
+13. **Folders by zone** (setting `folders`, **default off**: the user asked for it in 1.1.0 to replay a
+    zone's lines from elsewhere, then asked for it to be an option, off by default. The first build
+    called it `byZone`, default on; `InitDB` drops `byZone` so the new default applies). Each entry stores `zone` (`GetRealZoneText()` when heard;
     for source `places`, `present.header`, the zone the lore is about) and `subzone`. Entries from
-    before 1.1.0 have no zone: folder key `PL.NO_ZONE` (""), shown as "Earlier lines".
+    before 1.1.0 have no zone until the backfill gives them one. **The user does not want an
+    "Earlier lines" folder**: the backfill places every line. `PL.NO_ZONE` ("", shown as "Earlier
+    lines") is only a fallback for a line nothing at all could place.
+    - Each entry also stores `mapID` (Places: the clip's map; else `C_Map.GetBestMapForUnit`).
+      Folder icons: `PL:ZoneIcon(name, mapID)` -> `Spoken:ZoneIcon(map)` (public in Spoken's
+      API.lua; walks up to a parent map), finding the map by the folder's name among
+      `Spoken.ZONE_ICONS`' maps first. No icon: the atlas `folder` outline.
     - Folders are not stored: `PL:Folders()` groups `PL.entries` by `PL:FolderKey(entry)`, ordered
       by each folder's newest id (newest last, or first with `newestOnTop`). `PL.entries` stays one
       flat list, so trimming, ids and saved data are unchanged.
@@ -209,9 +216,10 @@ it before changing any integration code.**
       zone and `zoneFrom`, most certain first: `map` (Places key), `npc` (`portrait.creatureID` ->
       `LibQuestieDB.Npc.Get(id, "zoneID")`, an AreaTable id -> `C_Map.GetAreaInfo`; the public
       global of QuestieDB, optional), `quest` (`SpokenQuestsCompendium.quests[id].zones[1]`, a
-      global Spoken Quests loads), then `nearby` (zone of the entry heard nearest in time within
-      `PL.NEARBY_SECONDS`, 10 min). On the user's own 131 old lines (no Questie in the dry run):
-      23 map, 58 quest, 37 nearby, 13 left. Nearby guesses get city visits wrong (city NPCs
+      global Spoken Quests loads), then `nearby` (zone of the entry heard nearest in time, no limit), then `here` (the
+      current zone; for a line with no time). It also runs on `ZONE_CHANGED_NEW_AREA` and when a
+      line is recorded without a zone (a loading screen). On the user's own 131 old lines (no Questie in the dry run):
+      23 map, 58 quest, 50 nearby, 0 left. Nearby guesses get city visits wrong (city NPCs
       between field lines), which is why npc ranks above it. The line tooltip names `zoneFrom`.
 
 ## Naming, compared with Spoken's own add-ons
