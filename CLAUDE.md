@@ -200,6 +200,17 @@ it before changing any integration code.**
       the folder's view range and maps it back to a global `PL:Move`.
     - `PL:PlayFolder(key)`, and `PL:PlayFrom(id)` stops at the end of the line's folder when
       grouped. Both go through `PL:PlayList(entries)` (fallback: `Fallback:PlayList`).
+    - Places lines: the zone comes from the clip's `mapID` (or its key, `z:<map>` / `s:<map>:<area>`)
+      via `C_Map.GetMapInfo`, never `present.header`: for a zone's own lore the header names the
+      continent.
+    - **Backfill** (`PL:BackfillZones`, run at `PLAYER_LOGIN`, idempotent) gives zoneless entries a
+      zone and `zoneFrom`, most certain first: `map` (Places key), `npc` (`portrait.creatureID` ->
+      `LibQuestieDB.Npc.Get(id, "zoneID")`, an AreaTable id -> `C_Map.GetAreaInfo`; the public
+      global of QuestieDB, optional), `quest` (`SpokenQuestsCompendium.quests[id].zones[1]`, a
+      global Spoken Quests loads), then `nearby` (zone of the entry heard nearest in time within
+      `PL.NEARBY_SECONDS`, 10 min). On the user's own 131 old lines (no Questie in the dry run):
+      23 map, 58 quest, 37 nearby, 13 left. Nearby guesses get city visits wrong (city NPCs
+      between field lines), which is why npc ranks above it. The line tooltip names `zoneFrom`.
 
 ## Naming, compared with Spoken's own add-ons
 

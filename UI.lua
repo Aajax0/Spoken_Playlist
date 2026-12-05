@@ -884,7 +884,8 @@ function UI:FolderTooltip(row)
     for _, e in ipairs(folder.entries) do total = total + (tonumber(e.length) or 0) end
     GameTooltip:AddLine(("%s  ·  %s"):format(Lines(#folder.entries), Duration(total)), TIP_DIM[1], TIP_DIM[2], TIP_DIM[3])
     if folder.key == PL.NO_ZONE then
-        GameTooltip:AddLine("Kept before the playlist noted zones.", TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3], true)
+        GameTooltip:AddLine("Kept before the playlist noted zones, with nothing to tell where they were heard.",
+            TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3], true)
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Click: open or close  ·  Shift-click: play it all", TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3])
@@ -911,7 +912,14 @@ function UI:RowTooltip(row)
     GameTooltip:AddLine(" ")
     local where = entry.subzone and entry.zone and entry.subzone ~= entry.zone
         and (entry.subzone .. ", " .. entry.zone) or entry.zone
-    if where then GameTooltip:AddLine(where, TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3]) end
+    if where and entry.zoneFrom == "nearby" then
+        where = where .. " (from the lines heard around it)"
+    elseif where and entry.zoneFrom == "quest" then
+        where = where .. " (the quest's zone)"
+    elseif where and entry.zoneFrom == "npc" then
+        where = where .. " (where the speaker is)"
+    end
+    if where then GameTooltip:AddLine(where, TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3], true) end
     GameTooltip:AddLine(("%s  ·  %s  ·  %s"):format(entry.sourceTitle or "Spoken", Duration(entry.length), Ago(entry.addedAt)),
         TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3])
     GameTooltip:AddLine("Double-click: play  ·  Shift-click: play from here", TIP_FAINT[1], TIP_FAINT[2], TIP_FAINT[3])

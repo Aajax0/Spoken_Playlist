@@ -146,14 +146,139 @@ function PL:CurrentZone()
     return Named(GetRealZoneText and GetRealZoneText()) or Named(GetZoneText and GetZoneText())
 end
 
+--- A map's name, from its uiMapID ("The Barrens" for 1413).
+function PL:MapName(mapID)
+    mapID = tonumber(mapID)
+    if not mapID or not (C_Map and C_Map.GetMapInfo) then return nil end
+    local ok, info = pcall(C_Map.GetMapInfo, mapID)
+    return ok and type(info) == "table" and Named(info.name) or nil
+end
+
+--- The map a Spoken Places line is about. Its key says: "z:1442" is the zone 1442's own lore,
+--- "s:1413:honors stand" an area of zone 1413. (Its header is no guide: for a zone's own lore it
+--- names the place above the zone, the continent.)
+local function PlacesMap(key)
+    if type(key) ~= "string" then return nil end
+    return tonumber(key:match("^z:(%d+)$") or key:match("^s:(%d+):"))
+end
+
 --- Which zone a line belongs to. Spoken Places reads a place's lore, which can be of a zone the
---- player is not in (it plays from the world map), and names that zone in its header; every
+--- player is not in (it plays from the world map), so its line goes under that zone; every
 --- other line belongs where the player heard it.
 function PL:ZoneOf(clip, present)
-    if type(clip.source) == "table" and clip.source.key == "places" and Named(present.header) then
-        return present.header
+    if type(clip.source) == "table" and clip.source.key == "places" then
+        local zone = self:MapName(clip.mapID) or self:MapName(PlacesMap(clip.key))
+        if zone then return zone end
     end
     return self:CurrentZone()
+end
+
+--------------------------------------------------------------------------------
+-- Zones for lines kept before 1.1.0, worked out once they can be
+--------------------------------------------------------------------------------
+
+-- How far apart in time a line with no zone of its own may be from one with a zone, to take it.
+PL.NEARBY_SECONDS = 10 * 60
+
+--- An area's name, from its AreaTable id (what QuestieDB files NPCs under).
+function PL:AreaName(areaID)
+    areaID = tonumber(areaID)
+    if not areaID or areaID <= 0 or not (C_Map and C_Map.GetAreaInfo) then return nil end
+    local ok, name = pcall(C_Map.GetAreaInfo, areaID)
+    return ok and Named(name) or nil
+end
+
+--- Where an NPC stands, from QuestieDB's public library (LibQuestieDB, with Questie), if it is
+--- installed: its zone, where the NPC is most often found.
+function PL:NpcZone(creatureID)
+    creatureID = tonumber(creatureID)
+    local lib = rawget(_G, "LibQuestieDB")
+    if not creatureID or type(lib) ~= "table" or type(lib.Npc) ~= "table" or type(lib.Npc.Get) ~= "function" then
+        return nil
+    end
+    local ok, areaID = pcall(lib.Npc.Get, creatureID, "zoneID")
+    return ok and self:AreaName(areaID) or nil
+end
+
+--- A line's zone from what the line itself says, or nil, most certain first: a Places line names
+--- its map; a line an NPC spoke has the NPC, whose place QuestieDB knows; a quest line has its
+--- quest, which Spoken Quests' compendium files under a zone (where the quest is, which is
+--- nearly always where it was heard).
+function PL:KnownZone(entry)
+    local key = entry.key
+    if entry.source == "places" then
+        local zone = self:MapName(PlacesMap(key))
+        if zone then return zone, "map" end
+    end
+    local portrait = type(entry.portrait) == "table" and entry.portrait
+    local npcZone = portrait and self:NpcZone(portrait.creatureID)
+    if npcZone then return npcZone, "npc" end
+    local quest = type(key) == "string" and tonumber(key:match("^(%d+)%-"))
+    local compendium = rawget(_G, "SpokenQuestsCompendium")
+    if quest and type(compendium) == "table" and type(compendium.quests) == "table" then
+        local info = compendium.quests[quest]
+        local zones = type(info) == "table" and info.zones
+        local zone = type(zones) == "table" and self:MapName(zones[1])
+        if zone then return zone, "quest" end
+    end
+end
+
+--- Gives the lines kept without a zone the zone they most likely belong to. First what a line
+--- says itself (PL:KnownZone); then, for the rest (books, objects, NPCs and quests no data has),
+--- the zone of the line heard nearest in time, if one was heard within NEARBY_SECONDS:
+--- lines are heard one after another where the player is. Such a line is marked
+--- `zoneFrom = "nearby"`, and the window says the zone was worked out. Lines nothing places
+--- stay in Earlier lines. Returns how many lines it placed.
+function PL:BackfillZones()
+    local missing = {}
+    for _, entry in ipairs(self.entries) do
+        if not entry.zone then missing[#missing + 1] = entry end
+    end
+    if #missing == 0 then return 0 end
+    local placed = 0
+    for _, entry in ipairs(missing) do
+        local zone, from = self:KnownZone(entry)
+        if zone then
+            entry.zone, entry.zoneFrom = zone, from
+            placed = placed + 1
+        end
+    end
+
+    -- Every line with a zone, by the time it was heard.
+    local timeline = {}
+    for _, entry in ipairs(self.entries) do
+        if entry.zone and entry.zoneFrom ~= "nearby" and tonumber(entry.addedAt) then
+            timeline[#timeline + 1] = entry
+        end
+    end
+    table.sort(timeline, function(a, b) return a.addedAt < b.addedAt end)
+    for _, entry in ipairs(missing) do
+        local at = tonumber(entry.addedAt)
+        if not entry.zone and at and #timeline > 0 then
+            -- The last line at or before it, and the first after it (binary search).
+            local lo, hi = 1, #timeline
+            while lo < hi do
+                local mid = math.floor((lo + hi) / 2)
+                if timeline[mid].addedAt < at then lo = mid + 1 else hi = mid end
+            end
+            local best, bestGap
+            for _, i in ipairs({ lo - 1, lo }) do
+                local other = timeline[i]
+                if other then
+                    local gap = math.abs(other.addedAt - at)
+                    if gap <= self.NEARBY_SECONDS and (not bestGap or gap < bestGap) then
+                        best, bestGap = other, gap
+                    end
+                end
+            end
+            if best then
+                entry.zone, entry.zoneFrom = best.zone, "nearby"
+                placed = placed + 1
+            end
+        end
+    end
+    if placed > 0 then self:Changed("folders") end
+    return placed
 end
 
 function PL:Record(clip)
@@ -926,6 +1051,9 @@ events:SetScript("OnEvent", function(self, event, name)
         -- Every add-on has loaded, so every part of Spoken is there to list on the page, and it
         -- is still before Spoken registers the parts' pages together on entering the world.
         if PL.db and ns.Options then ns.Options:Setup() end
+        -- Every add-on is loaded (Spoken Quests' compendium among them) and the map names are
+        -- there: zones for the lines kept before there were zones.
+        if PL.db then pcall(PL.BackfillZones, PL) end
         return
     end
     if name ~= ADDON then return end

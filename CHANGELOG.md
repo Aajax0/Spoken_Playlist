@@ -8,7 +8,10 @@
   right-click removes its lines, after asking.
 - The folder of the zone you are in opens by itself; others stay closed until you open them.
 - Moving a line up, down or by dragging keeps it within its folder.
-- Lines kept before this version have no zone and are in an "Earlier lines" folder.
+- Lines kept before this version are sorted into zones too, the first time you log in: zone lore
+  by its map, lines an NPC spoke by where that NPC is (if you have Questie), quest lines by the
+  quest's zone, and anything else by the lines heard just before or after it. The tooltip says
+  when a zone was worked out this way. Lines nothing can place stay in "Earlier lines".
 - Turn folders off with "Folders by zone" in the settings to get one list again.
 
 ## 1.0.0

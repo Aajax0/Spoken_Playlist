@@ -491,6 +491,7 @@ local played, queued = {}, {}
 sources.playlist.PlayNow = function(_, clip) played[#played + 1] = clip.playlistId; queued = {}; return true end
 sources.playlist.Enqueue = function(_, clip) queued[#queued + 1] = clip.playlistId; return true end
 sources.places = { key = "places", title = "Places" }
+C_Map = { GetMapInfo = function(id) return id == 1413 and { name = "The Barrens" } or nil end }
 
 local n = 0
 local function Hear(zone, extra)
@@ -498,6 +499,7 @@ local function Hear(zone, extra)
     n = n + 1
     local clip = { key = "z" .. n, path = "p" .. n, length = 3, source = extra or sources.quests,
         present = { header = "NPC " .. n, label = "Quest " .. n, transcript = "Words " .. n } }
+    if extra == sources.places then clip.key, clip.mapID = "s:1413:the crossroads" .. n, 1413 end
     HANDLERS.CLIP_STARTED(clip)
     return PL.entries[#PL.entries]
 end
@@ -511,14 +513,13 @@ local lore = Hear("Westfall", sources.places)
 check("folders: each line notes the zone and subzone it was heard in",
     e1.zone == "Elwynn Forest" and e2.zone == "Westfall" and e1.subzone == "Goldshire")
 check("folders: Places lore goes under the zone it is about, not where you stood",
-    lore.zone == "NPC " .. n)
+    lore.zone == "The Barrens")
 
 local folders = PL:Folders()
 local names = {}
 for i, f in ipairs(folders) do names[i] = f.name .. ":" .. #f.entries end
 check("folders: one per zone, newest last, earlier lines first: " .. table.concat(names, ", "),
-    table.concat(names, ",") == "Earlier lines:1,Elwynn Forest:2," .. lore.zone .. ":1,Westfall:2"
-    or table.concat(names, ",") == "Earlier lines:1,Elwynn Forest:2,Westfall:2," .. lore.zone .. ":1")
+    table.concat(names, ",") == "Earlier lines:1,Elwynn Forest:2,Westfall:2,The Barrens:1")
 PL.settings.newestOnTop = true
 check("folders: newest first when new lines go at the top", PL:Folders()[1].key == lore.zone
     and PL:Folders()[#PL:Folders()].key == PL.NO_ZONE)
@@ -619,6 +620,74 @@ for _, item in ipairs(flat) do if item.kind == "folder" then anyFolder = true en
 check("folders off: one list, no folder rows", not anyFolder and #flat == PL:Count())
 check("folders off: moving is through the whole list again", PL:Neighbour(2, -1) == 1)
 PL:SetSetting("byZone", true)
+
+--------------------------------------------------------------------------------
+-- Zones for lines kept before 1.1.0 (backfill)
+--------------------------------------------------------------------------------
+local MAPS = { [1413] = "The Barrens", [1442] = "Stonetalon Mountains", [1429] = "Elwynn Forest", [1414] = "Kalimdor" }
+local AREAS = { [1638] = "Thunder Bluff", [1637] = "Orgrimmar" }
+C_Map = {
+    GetMapInfo = function(id) return MAPS[id] and { name = MAPS[id] } or nil end,
+    GetAreaInfo = function(id) return AREAS[id] end,
+}
+SpokenQuestsCompendium = { quests = { [7] = { "Kobold Camp Cleanup", zones = { 1429 } }, [9] = { "A Sort", sort = -1 } } }
+LibQuestieDB = { Npc = { Get = function(id, field)
+    if field ~= "zoneID" then return nil end
+    if id == 3054 then return 1638 end      -- an NPC in Thunder Bluff
+    if id == 666 then error("broken") end   -- a lookup that throws
+end } }
+
+-- a new Places line of a zone's own lore: its header is the continent, its map the zone
+local zoneLore = { key = "z:1442", path = "zl", length = 3, mapID = 1442, source = sources.places,
+    present = { header = "Kalimdor", label = "Stonetalon Mountains" } }
+ZONE = "The Barrens"
+HANDLERS.CLIP_STARTED(zoneLore)
+check("backfill: zone lore is filed under its zone, not the continent its header names",
+    PL.entries[#PL.entries].zone == "Stonetalon Mountains")
+
+PL:Clear()
+local T0 = 1000000
+local function Old(id, fields)
+    local e = { id = id, path = "o" .. id, length = 2, addedAt = T0 + (fields.t or 0) }
+    for k, v in pairs(fields) do if k ~= "t" then e[k] = v end end
+    PL.entries[#PL.entries + 1] = e
+    return e
+end
+local area = Old(1, { source = "places", key = "s:1413:honors stand", t = 0 })
+local zoneOwn = Old(2, { source = "places", key = "z:1442", t = 60 })
+local quest = Old(3, { source = "quests", key = "7-accept", t = 120 })
+local hamuul = Old(4, { source = "gossip", key = "abc", portrait = { creatureID = 3054 }, t = 130 })
+local npcQuest = Old(5, { source = "quests", key = "7-complete", portrait = { creatureID = 3054 }, t = 140 })
+local near = Old(6, { source = "gossip", key = "def", t = 300 })          -- 180 s after the quest
+local far = Old(7, { source = "readables", key = "book", t = 5000 })      -- an hour from anything
+local sortOnly = Old(8, { source = "quests", key = "9-accept", t = 4000 + 60 * 20 })
+local broken = Old(9, { source = "gossip", key = "ghi", portrait = { creatureID = 666 }, t = 125 })
+local already = Old(10, { source = "gossip", key = "jkl", zone = "Duskwood", t = 310 })
+local noTime = Old(11, { source = "gossip", key = "mno" }); noTime.addedAt = nil
+
+local placed = PL:BackfillZones()
+check("backfill: an area's lore goes under its zone (key s:<map>:...)", area.zone == "The Barrens" and area.zoneFrom == "map")
+check("backfill: a zone's own lore goes under that zone (key z:<map>)", zoneOwn.zone == "Stonetalon Mountains")
+check("backfill: a quest line goes under the quest's zone", quest.zone == "Elwynn Forest" and quest.zoneFrom == "quest")
+check("backfill: a line an NPC spoke goes where the NPC is, when QuestieDB knows",
+    hamuul.zone == "Thunder Bluff" and hamuul.zoneFrom == "npc")
+check("backfill: the NPC's place wins over the quest's zone", npcQuest.zone == "Thunder Bluff")
+check("backfill: a QuestieDB lookup that fails is skipped, not fatal", broken.zone ~= nil)
+check("backfill: a line with nothing of its own takes the nearest line's zone, within 10 minutes",
+    near.zone == "Duskwood" and near.zoneFrom == "nearby")
+check("backfill: nothing near enough: it stays in Earlier lines", far.zone == nil and sortOnly.zone == nil)
+check("backfill: a line that has a zone is left alone", already.zone == "Duskwood" and already.zoneFrom == nil)
+check("backfill: a line with no time stays put", noTime.zone == nil)
+check("backfill: it says how many it placed", placed == 7)
+check("backfill: running again changes nothing", PL:BackfillZones() == 0)
+
+-- QuestieDB not installed, Spoken Quests' compendium not loaded, no map names: nothing breaks
+LibQuestieDB, SpokenQuestsCompendium = nil, nil
+local lone = Old(12, { source = "gossip", key = "pqr", portrait = { creatureID = 3054 }, t = 99999 })
+check("backfill: without QuestieDB or the compendium it just places less",
+    pcall(PL.BackfillZones, PL) and lone.zone == nil)
+C_Map = nil
+check("backfill: without the map API it does nothing, without error", pcall(PL.BackfillZones, PL))
 
 return table.concat(results, "\n")
 ''')

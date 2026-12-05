@@ -68,9 +68,18 @@ while you are somewhere else. Zone lore from Spoken Places goes under the zone i
 | Remove a zone's lines | Right-click the folder (it asks first) |
 
 The folder of the zone you are in opens by itself; the others stay closed until you open them,
-and then stay as you left them. Moving a line keeps it inside its folder. Lines kept before
-version 1.1.0 have no zone and are in **Earlier lines**. Turn **Folders by zone** off in the
-settings for one plain list.
+and then stay as you left them. Moving a line keeps it inside its folder. Turn **Folders by
+zone** off in the settings for one plain list.
+
+Lines kept before version 1.1.0 didn't note a zone, so the playlist works one out when you log
+in, from the most certain source it has:
+
+1. Zone lore from Spoken Places names its map.
+2. A line an NPC spoke goes where that NPC is, if you have Questie (it reads QuestieDB).
+3. A quest line goes under the quest's zone, from Spoken Quests.
+4. Anything else takes the zone of the line heard nearest in time, within 10 minutes.
+
+A line's tooltip says which of these placed it. Lines nothing can place stay in **Earlier lines**.
 
 Replays go through Spoken's own queue, so they keep Spoken's subtitles, portrait and music
 ducking, and they never talk over a line Spoken is reading. A replayed line is not added to
