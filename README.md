@@ -79,7 +79,7 @@ in, from the most certain source it has:
 3. A quest line goes under the quest's zone, from Spoken Quests.
 4. Anything else takes the zone of the line heard nearest in time, within 10 minutes.
 
-A line's tooltip says which of these placed it. Lines nothing can place stay in **Earlier lines**.
+With **Full text on hover** on, a line's tooltip says which of these placed it. Lines nothing can place stay in **Earlier lines**.
 
 Replays go through Spoken's own queue, so they keep Spoken's subtitles, portrait and music
 ducking, and they never talk over a line Spoken is reading. A replayed line is not added to
