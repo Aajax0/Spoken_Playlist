@@ -108,7 +108,8 @@ same settings inside the playlist window instead.)
   of Spoken's name). It changes at once.
 - **Background opacity:** 20–100%. Lower lets the game show through the window; the text and
   buttons stay solid.
-- **Lines to keep:** 10–1000, or **No limit**. When the list is full, the oldest lines are removed first.
+- **Lines to keep:** **No limit** by default, or 10–1000. With a limit, the oldest lines are removed
+  first once the list is full, whichever zone they are in.
 - **Add new lines at the top:** off by default, so new lines go to the bottom like a playlist.
 - **Keep one copy of a repeated line:** hearing a line again moves it to the newest place instead of adding a duplicate.
 - **Follow new lines:** show each new line as it is added; with folders on, switch to its zone.

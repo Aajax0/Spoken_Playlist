@@ -398,6 +398,21 @@ look.write("violet")
 check("look: picked on Spoken's page, the window follows", UI.theme == "violet" and look.read() == "violet")
 
 local keep = byLabel["Lines to keep"]
+check("lines to keep: No limit is the default", PL.settings.unlimited == true and keep.applies() == false)
+-- a 1.0.0 save on the old default (100, limit on) moves to No limit; one the player changed does not
+local live = SpokenPlaylistDB
+SpokenPlaylistDB = { version = 1, entries = {}, settings = { unlimited = false, maxLines = 100 } }
+PL:InitDB()
+check("lines to keep: an untouched old limit of 100 becomes No limit", PL.settings.unlimited == true and SpokenPlaylistDB.version == 2)
+SpokenPlaylistDB = { version = 1, entries = {}, settings = { unlimited = false, maxLines = 300 } }
+PL:InitDB()
+check("lines to keep: a limit the player chose stays", PL.settings.unlimited == false and PL.settings.maxLines == 300)
+SpokenPlaylistDB = { version = 2, entries = {}, settings = { unlimited = false, maxLines = 100 } }
+PL:InitDB()
+check("lines to keep: once moved, turning the limit back on sticks", PL.settings.unlimited == false)
+SpokenPlaylistDB = live
+PL:InitDB()
+byLabel["No limit"].write(false)
 keep.write(50)
 check("lines to keep: 10 to 1000 in tens, trims the list", keep.lo == 10 and keep.hi == 1000 and keep.step == 10
     and keep.read() == 50 and PL:Count() == 30 and keep.show(50) == "50")

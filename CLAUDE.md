@@ -112,7 +112,9 @@ it before changing any integration code.**
    - Entry ids only increase, so "oldest" means the smallest id, regardless of how the list was
      reordered.
    - Trimming removes the oldest first.
-5. **Settings** (`PL.settings`): `maxLines` (10–1000, default 100), `unlimited`, `newestOnTop`
+5. **Settings** (`PL.settings`): `unlimited` (**default true** since 1.1.0: with zone playlists a
+   global limit only deletes the oldest zones; the user agreed; `InitDB` moves a version-1 save still
+   on 100/limited to unlimited, `DB_VERSION` 2), `maxLines` (10–1000, 100), `newestOnTop`
    (default false: new lines go to the bottom), `replaceRepeats` (default true: same key + source +
    path keeps only the newest copy), `followNew`, and `ignore[sourceKey]`.
 6. **Window layout and behavior:**

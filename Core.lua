@@ -14,12 +14,14 @@ PL.ACCENT = { 0.706, 0.549, 1.0 }
 PL.MEDIA = [[Interface\AddOns\]] .. ADDON .. [[\Media\]]
 
 local SOURCE_KEY = PL.SOURCE_KEY
-local DB_VERSION = 1
+local DB_VERSION = 2
 local MAX_MIN, MAX_MAX = 10, 1000
 
 local DEFAULTS = {
     maxLines = 100,
-    unlimited = false,
+    -- Every line is kept unless the player sets a limit: with zone playlists a limit only takes
+    -- the oldest zones' lines, which are the ones worth replaying (1.1.0; it was 100 lines before).
+    unlimited = true,
     newestOnTop = false,
     replaceRepeats = true,
     followNew = true,
@@ -88,6 +90,11 @@ function PL:InitDB()
         elseif e.id >= db.nextId then
             db.nextId = e.id + 1
         end
+    end
+    -- 1.1.0 made No limit the default. A save still on the old default (a limit of 100, never
+    -- changed) moves to it; a limit the player chose is kept.
+    if db.version and db.version < 2 and db.settings.unlimited == false and db.settings.maxLines == 100 then
+        db.settings.unlimited = true
     end
     db.version = DB_VERSION
     _G.SpokenPlaylistDB = db

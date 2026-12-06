@@ -12,6 +12,9 @@
 - When a new line is added, the list switches to its zone's playlist, with a "Back to ..." button
   to the zone you had open. ("Scroll to new lines" is now "Follow new lines".)
 - Moving a line up, down or by dragging keeps it within its zone.
+- **Every line is kept by default** ("No limit"). The old default of 100 lines would have deleted
+  your oldest zones' lines. If you never changed it, you are moved to No limit; a limit you chose
+  is kept.
 - Lines kept before this version are given zones too, the first time you log in: zone lore by its
   map, lines an NPC spoke by where that NPC is (if you have Questie), quest lines by the quest's
   zone, and anything else by the line heard nearest in time. Every line ends up in a zone.
