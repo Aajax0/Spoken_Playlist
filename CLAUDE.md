@@ -10,7 +10,7 @@ reorder, trim and remove from.
 - **Target game:** WoW: Forever, Interface `16001`. Classic Era `11509` and TBC Anniversary `20506`
   are also listed in the TOC because Spoken supports them, but Forever is the one that matters.
 - **Owner:** Aajax (the user), who plays WoW: Forever with Spoken installed.
-- **Status:** v1.1.0 written (folders by zone), not yet released or seen in game. v1.0.0 is the first public version (see Releasing; in development these were: 1.3.1 made the Spoken-matching look the default, 1.3.2 the gold logo, 1.4.0 background opacity and a more distinct player strip; the user has seen the Spoken look and the logo in game and likes them). 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
+- **Status:** v1.1.0 released on CurseForge (zone playlists, No limit by default, optional tooltips); the user tested it in game before release. v1.0.0 was the first public version (see Releasing; in development these were: 1.3.1 made the Spoken-matching look the default, 1.3.2 the gold logo, 1.4.0 background opacity and a more distinct player strip; the user has seen the Spoken look and the logo in game and likes them). 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
   looks and the subtitle-row button; 1.3.0 the settings tab on Spoken's page. The user has loaded
   it in game (recording works, and the 1.1.0 button did not show because their Spoken uses the
   subtitle style). **The looks, the subtitle button and the settings tab have only been checked by
