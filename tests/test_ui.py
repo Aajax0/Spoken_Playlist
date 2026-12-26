@@ -817,6 +817,94 @@ check("icons: the folder row wears the zone's icon", barrensRow and barrensRow.f
 C_Map = nil
 check("backfill: without the map API it does nothing, without error", pcall(PL.BackfillZones, PL))
 
+--------------------------------------------------------------------------------
+-- Lines saved before Spoken's packs changed (Spoken 3.16): found again on play
+--------------------------------------------------------------------------------
+do
+    local said = {}
+    local realPrint = print
+    print = function(msg) said[#said + 1] = msg end
+    SpokenPlaces = { GetAudioClip = function(_, map, area)
+        if map == 1413 and area == "shrine of the fallen warrior" then
+            return "Interface\\AddOns\\SpokenPlacesAudio\\Sounds\\1413\\shrine-of-the-fallen-warrior.ogg", 12.5, {}, "f", "0 1 2", "w", "4.1 5.2 3.2"
+        end
+        if map == 1442 and area == nil then
+            return "Interface\\AddOns\\SpokenPlacesAudio\\Sounds\\1442\\zone.ogg", 60, {}, "f", nil, "w", nil
+        end
+    end }
+    SpokenReadables = { ClipFor = function(_, page)
+        if page == 2233 then
+            return { path = "Interface\\AddOns\\SpokenReadablesAudio\\Sounds\\2233.ogg", pieces = "4 5 6", length = 15, present = { timings = "0 1" } }
+        end
+        if page == "n7fb" then return { path = "Interface\\AddOns\\SpokenReadablesAudio\\Sounds\\n7fb.ogg", length = 9 } end
+    end }
+    local horde = { METADATA = { AddonName = "SpokenQuestsAudioHorde" },
+        SoundLengthLookupByFileName = { ["1361-complete"] = 9.7, ["6522-complete-nathrezim"] = 30.7, ["700-accept-orc-male"] = 3, ["700-accept-troll-male"] = 3 },
+        SoundPiecesByFileName = { ["6522-complete-nathrezim"] = "10 10 10.7" },
+        QuestFileLookupByNPCID = { ["6522-complete"] = { [2425] = "6522-complete-nathrezim" } } }
+    local gossip = { METADATA = { AddonName = "SpokenQuestsAudioGossip" },
+        SoundLengthLookupByFileName = { ["df02-nathrezim"] = 24.5 } }
+    VoiceOver = { DataModules = { registeredModulesOrdered = { horde, gossip } } }
+
+    local function Saved(fields)
+        local e = { id = 9000 + #PL.entries, length = 1, header = "H" }
+        for k, v in pairs(fields) do e[k] = v end
+        return e
+    end
+    local area = Saved({ source = "places", key = "s:1413:shrine of the fallen warrior",
+        path = "Interface\\AddOns\\SpokenPlacesAudio\\Sounds\\1413\\shrine-of-the-fallen-warrior.mp3", timings = "old" })
+    local clip = PL:MakeClip(area)
+    check("recording: an area's lore is found again as Spoken Places has it now",
+        clip.path:find("shrine%-of%-the%-fallen%-warrior%.ogg$") and clip.length == 12.5 and clip.pieces == "4.1 5.2 3.2"
+        and clip.present.timings == "0 1 2")
+    check("recording: and written back into the saved line", area.path:find("%.ogg$") and area.pieces == "4.1 5.2 3.2")
+    local zone = Saved({ source = "places", key = "z:1442", path = "x.mp3", timings = "old" })
+    PL:MakeClip(zone)
+    check("recording: a zone's own lore too, with its old word times dropped", zone.path:find("1442\\zone.ogg", 1, true)
+        and zone.timings == nil and zone.length == 60)
+    local book = Saved({ source = "readables", key = "b:2233", path = "Interface\\AddOns\\SpokenReadablesAudio\\Sounds\\2233.mp3" })
+    local named = Saved({ source = "readables", key = "b:n7fb", path = "old.mp3" })
+    PL:MakeClip(book); PL:MakeClip(named)
+    check("recording: a book page by its number or its name", book.path:find("2233.ogg", 1, true) and book.pieces == "4 5 6"
+        and book.length == 15 and named.path:find("n7fb.ogg", 1, true))
+    local fine = Saved({ source = "quests", key = "1361-complete", length = 9.7,
+        path = "Interface\\AddOns\\SpokenQuestsAudioHorde\\generated\\sounds\\quests\\1361-complete.ogg" })
+    check("recording: a quest line its pack still has is left as it is", PL:UpdateRecording(fine) == false
+        and fine.path:find("1361-complete.ogg", 1, true))
+    local voiced = Saved({ source = "quests", key = "6522-complete", portrait = { creatureID = 2425 },
+        path = "Interface\\AddOns\\SpokenQuestsAudioHorde\\generated\\sounds\\quests\\6522-complete.ogg" })
+    check("recording: a quest line renamed for its giver's voice is found by the giver", PL:UpdateRecording(voiced) == true
+        and voiced.path == "Interface\\AddOns\\SpokenQuestsAudioHorde\\generated\\sounds\\quests\\6522-complete-nathrezim.ogg"
+        and voiced.pieces == "10 10 10.7" and voiced.length == 30.7)
+    local gossipLine = Saved({ source = "gossip", key = "g", portrait = { creatureID = 1 },
+        path = "Interface\\AddOns\\SpokenQuestsAudioGossip\\generated\\sounds\\gossip\\df02.ogg" })
+    check("recording: a gossip line renamed with a voice is found by its one new name", PL:UpdateRecording(gossipLine) == true
+        and gossipLine.path:find("gossip\\df02-nathrezim.ogg", 1, true))
+    local two = Saved({ source = "quests", key = "700-accept",
+        path = "Interface\\AddOns\\SpokenQuestsAudioHorde\\generated\\sounds\\quests\\700-accept.ogg" })
+    check("recording: with two voices to choose from and no giver, nothing is guessed", PL:UpdateRecording(two) == false
+        and two.path:find("700-accept.ogg", 1, true))
+    local unknown = Saved({ source = "places", key = "s:1:nowhere", path = "keep.mp3" })
+    check("recording: a line no pack has any more keeps its saved file", PL:UpdateRecording(unknown) == false and unknown.path == "keep.mp3")
+
+    SpokenPlaces = { GetAudioClip = function() error("changed") end }
+    SpokenReadables = nil; VoiceOver = nil
+    local safe = Saved({ source = "places", key = "z:1442", path = "same.mp3" })
+    local safe2 = Saved({ source = "quests", key = "q", path = "Interface\\AddOns\\X\\a\\b.ogg" })
+    check("recording: a part of Spoken that changed shape or is gone changes nothing",
+        PL:UpdateRecording(safe) == false and safe.path == "same.mp3" and PL:UpdateRecording(safe2) == false)
+    SpokenPlaces = nil
+
+    local refuse = sources.playlist.PlayNow
+    sources.playlist.PlayNow = function() return nil, "missing" end
+    PL.entries[#PL.entries + 1] = Saved({ source = "gossip", key = "zz", path = "gone.ogg", id = 99999 })
+    PL:Play(99999)
+    check("recording: a line Spoken cannot find says so plainly", said[#said] and said[#said]:find("not installed any more", 1, true))
+    sources.playlist.PlayNow = refuse
+    table.remove(PL.entries)
+    print = realPrint
+end
+
 return table.concat(results, "\n")
 ''')
 print(out)

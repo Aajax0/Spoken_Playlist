@@ -10,7 +10,7 @@ reorder, trim and remove from.
 - **Target game:** WoW: Forever, Interface `16001`. Classic Era `11509` and TBC Anniversary `20506`
   are also listed in the TOC because Spoken supports them, but Forever is the one that matters.
 - **Owner:** Aajax (the user), who plays WoW: Forever with Spoken installed.
-- **Status:** v1.1.0 released on CurseForge (zone playlists, No limit by default, optional tooltips); the user tested it in game before release. v1.0.0 was the first public version (see Releasing; in development these were: 1.3.1 made the Spoken-matching look the default, 1.3.2 the gold logo, 1.4.0 background opacity and a more distinct player strip; the user has seen the Spoken look and the logo in game and likes them). 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
+- **Status:** v1.1.1 written (lines from before Spoken 3.16's pack rebuild play again), not released. v1.1.0 is on CurseForge (zone playlists, No limit by default, optional tooltips); the user tested it in game before release. v1.0.0 was the first public version (see Releasing; in development these were: 1.3.1 made the Spoken-matching look the default, 1.3.2 the gold logo, 1.4.0 background opacity and a more distinct player strip; the user has seen the Spoken look and the logo in game and likes them). 1.1.0 added the minimap button and the button in Spoken's player; 1.2.0 the
   looks and the subtitle-row button; 1.3.0 the settings tab on Spoken's page. The user has loaded
   it in game (recording works, and the 1.1.0 button did not show because their Spoken uses the
   subtitle style). **The looks, the subtitle button and the settings tab have only been checked by
@@ -237,6 +237,20 @@ it before changing any integration code.**
       line is recorded without a zone (a loading screen). On the user's own 131 old lines (no Questie in the dry run):
       23 map, 58 quest, 50 nearby, 0 left. Nearby guesses get city visits wrong (city NPCs
       between field lines), which is why npc ranks above it. The line tooltip names `zoneFrom`.
+
+14. **Recordings are looked up again on play** (`PL:UpdateRecording(entry)`, called by
+    `PL:MakeClip` and `Fallback:PlayEntry`; 1.1.1). Saved `path`s go stale when Spoken's packs
+    change: Spoken 3.16 turned Places/Readables single `.mp3`s into sentence-piece folders, and
+    Spoken Quests renamed some files per giver voice (`6522-complete` -> `6522-complete-nathrezim`).
+    That broke 124 of the user's 727 saved lines. Per source (all guarded, module internals):
+    `places` -> `SpokenPlaces:GetAudioClip(map, area)` from the key `z:<map>` / `s:<map>:<area>`;
+    `readables` -> `SpokenReadables:ClipFor(page)` from `b:<page>`; `quests/gossip/chatter` ->
+    keep the saved file if its pack (`VoiceOver.DataModules.registeredModulesOrdered`, by
+    `METADATA.AddonName`) still lists it in `SoundLengthLookupByFileName`; else the giver's file from
+    `QuestFileLookupByNPCID[line][npc]` (npc = `portrait.creatureID`); else the stem in another pack;
+    else the single file named `<stem>-*` (never a guess between two). The found path, pieces,
+    length and word times are written back into the entry. A `missing` refusal prints a plain
+    message. Spoken's own API (`RegisterSource` etc.) did not change in 3.16.
 
 ## Naming, compared with Spoken's own add-ons
 

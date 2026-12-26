@@ -598,8 +598,134 @@ end
 -- Playback
 --------------------------------------------------------------------------------
 
+--------------------------------------------------------------------------------
+-- Finding a line's recording in the packs installed now
+--------------------------------------------------------------------------------
+
+-- A line keeps the file it was heard from, but Spoken's packs change under it: Spoken 3.16
+-- rebuilt Places and Readables as folders of sentence pieces (one .mp3 became 01.ogg, 02.ogg...),
+-- and Spoken Quests gave some givers a voice of their own (6522-complete became
+-- 6522-complete-nathrezim). A saved path then names a file that is gone, and the line does not
+-- play. So before a line is played, the part of Spoken it came from is asked where it is now.
+-- Each lookup is guarded: these are the parts' own functions and tables, not Spoken's API.
+
+--- Places: the key is z:<map> (a zone's own lore) or s:<map>:<area> (an area of it), what
+--- Spoken Places' own GetAudioClip(map, area) takes.
+local function PlacesRecording(entry)
+    local places = rawget(_G, "SpokenPlaces")
+    if type(places) ~= "table" or type(places.GetAudioClip) ~= "function" or type(entry.key) ~= "string" then return end
+    local map, area = entry.key:match("^s:(%d+):(.+)$")
+    map = tonumber(map or entry.key:match("^z:(%d+)$"))
+    if not map then return end
+    local ok, path, length, _, _, times, _, pieces = pcall(places.GetAudioClip, places, map, area)
+    if ok and type(path) == "string" then
+        return { path = path, length = tonumber(length), pieces = pieces, timings = times }
+    end
+end
+
+--- Readables: the key is b:<page>, what Spoken Readables' own ClipFor(page) takes.
+local function ReadablesRecording(entry)
+    local readables = rawget(_G, "SpokenReadables")
+    if type(readables) ~= "table" or type(readables.ClipFor) ~= "function" or type(entry.key) ~= "string" then return end
+    local page = entry.key:match("^b:(.+)$")
+    if not page then return end
+    local ok, clip = pcall(readables.ClipFor, readables, tonumber(page) or page)
+    if ok and type(clip) == "table" and type(clip.path) == "string" then
+        local present = type(clip.present) == "table" and clip.present or {}
+        return { path = clip.path, length = tonumber(clip.length), pieces = clip.pieces, timings = present.timings }
+    end
+end
+
+-- Spoken Quests' packs: each registers a table of its files and their lengths.
+local function QuestPacks()
+    local vo = rawget(_G, "VoiceOver")
+    local modules = type(vo) == "table" and type(vo.DataModules) == "table" and vo.DataModules.registeredModulesOrdered
+    return type(modules) == "table" and modules or {}
+end
+
+local function PackName(module)
+    return type(module.METADATA) == "table" and module.METADATA.AddonName or nil
+end
+
+local function HasFile(module, file)
+    local lengths = type(module) == "table" and module.SoundLengthLookupByFileName
+    return type(lengths) == "table" and lengths[file] ~= nil
+end
+
+--- Quests, gossip and chatter: the saved file if its pack still has it; else the file a pack now
+--- has for that line in its speaker's voice; else the line under its own name in another pack;
+--- else the only file named for the line with a voice after it. The folder within the pack is the
+--- one the line was saved from.
+local function QuestRecording(entry)
+    if type(entry.path) ~= "string" then return end
+    local addon, folder, stem = entry.path:match("^[Ii]nterface\\[Aa]dd[Oo]ns\\([^\\]+)\\(.-)([^\\]+)%.%w+$")
+    if not stem then return end
+    local packs = QuestPacks()
+    if #packs == 0 then return end
+    for _, module in ipairs(packs) do
+        if PackName(module) == addon and HasFile(module, stem) then return nil end  -- still there
+    end
+    local function From(module, file)
+        local name = PackName(module)
+        if not name then return end
+        local pieces = type(module.SoundPiecesByFileName) == "table" and module.SoundPiecesByFileName[file] or nil
+        local times = type(module.WordTimesByFileName) == "table" and module.WordTimesByFileName[file] or nil
+        return { path = "Interface\\AddOns\\" .. name .. "\\" .. folder .. file .. ".ogg",
+            length = tonumber(module.SoundLengthLookupByFileName[file]), pieces = pieces, timings = times }
+    end
+    -- The speaker's own voice for the line: quest tables are [line][npc], gossip tables [npc][line].
+    local npc = type(entry.portrait) == "table" and tonumber(entry.portrait.creatureID)
+    if npc then
+        for _, module in ipairs(packs) do
+            local quests, gossip = module.QuestFileLookupByNPCID, module.GossipFileLookupByNPCID
+            local file = type(quests) == "table" and type(quests[stem]) == "table" and quests[stem][npc]
+            file = file or (type(gossip) == "table" and type(gossip[npc]) == "table" and gossip[npc][stem])
+            if type(file) == "string" then
+                for _, holder in ipairs(packs) do
+                    if HasFile(holder, file) then return From(holder, file) end
+                end
+            end
+        end
+    end
+    for _, module in ipairs(packs) do
+        if HasFile(module, stem) then return From(module, stem) end
+    end
+    local found, holder
+    local prefix = stem .. "-"
+    for _, module in ipairs(packs) do
+        local lengths = type(module.SoundLengthLookupByFileName) == "table" and module.SoundLengthLookupByFileName or {}
+        for file in pairs(lengths) do
+            if type(file) == "string" and file:sub(1, #prefix) == prefix then
+                if found and found ~= file then return end  -- more than one voice: no guess
+                found, holder = file, module
+            end
+        end
+    end
+    if found then return From(holder, found) end
+end
+
+local FINDERS = { places = PlacesRecording, readables = ReadablesRecording,
+    quests = QuestRecording, gossip = QuestRecording, chatter = QuestRecording }
+
+--- Where a line's recording is now, written back into the line: its path, its pieces, its length
+--- and its word times. Nothing changes when the part that made it is not installed or no longer
+--- has the line (it then plays, or fails, as saved). True when the path moved.
+function PL:UpdateRecording(entry)
+    local find = entry and FINDERS[entry.source]
+    if not find then return false end
+    local ok, now = pcall(find, entry)
+    if not ok or type(now) ~= "table" or type(now.path) ~= "string" then return false end
+    local moved = now.path ~= entry.path
+    entry.path = now.path
+    entry.pieces = Copy(now.pieces)
+    if now.length and now.length > 0 then entry.length = now.length end
+    entry.timings = Copy(now.timings)
+    return moved
+end
+
 -- The clip Spoken's queue plays for an entry: the recording and how Spoken showed it.
 function PL:MakeClip(entry)
+    self:UpdateRecording(entry)
     return {
         key = "playlist:" .. entry.id,
         playlistId = entry.id,
@@ -621,7 +747,11 @@ function PL:MakeClip(entry)
 end
 
 local function Refused(why)
-    if why and why ~= "duplicate" then Say("Spoken would not play that line (%s).", tostring(why)) end
+    if why == "missing" then
+        Say("that line's recording is not installed any more. Its Spoken voice pack may have changed or been removed.")
+    elseif why and why ~= "duplicate" then
+        Say("Spoken would not play that line (%s).", tostring(why))
+    end
 end
 
 --- The playlist a replay was started from: a zone's key, PL.ALL_ZONES, or nil for the one list
@@ -782,6 +912,7 @@ local function PieceList(pieces)
 end
 
 function Fallback:PlayEntry(entry)
+    PL:UpdateRecording(entry)
     self:StopSound()
     self.playingId = entry.id
     local pieces = PieceList(entry.pieces)

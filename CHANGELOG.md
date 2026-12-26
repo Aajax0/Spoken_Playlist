@@ -1,5 +1,13 @@
 # Spoken: Playlist
 
+## 1.1.1
+
+- **Fixed: some lines did not play when clicked.** Spoken 3.16 rebuilt its voice packs: zone lore
+  and books are now stored as sentence pieces, and some quest givers got a voice of their own.
+  Lines kept before that pointed at files that no longer exist. Each line now finds its recording
+  in the packs you have installed when you play it, and remembers where it found it.
+- A line whose recording is no longer installed at all now says so in chat.
+
 ## 1.1.0
 
 - **Zone playlists**, an option (off by default; turn on "Folders by zone" in the settings). Each
